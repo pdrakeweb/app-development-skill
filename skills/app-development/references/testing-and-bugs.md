@@ -15,6 +15,7 @@ This file is platform-neutral. Where a section needs platform detail (test harne
    - [3b. Screenshot testing](#3b-screenshot-testing-catching-what-a-log-line-cannot)
    - [3c. One real-thing test beside every fake](#3c-keep-one-test-against-the-real-thing-beside-every-fake)
    - [3d. What the host can prove, and what needs a device](#3d-what-the-host-can-prove-and-what-needs-a-device)
+   - [3e. Tests for wording and consistency](#3e-tests-for-wording-and-consistency)
 4. [Real-hardware bug reports](#4-real-hardware-bug-reports)
 5. [UI / adaptive-layout review](#5-uiadaptive-layout-review-screenshot-driven)
 6. [Verify the artifact, not the exit code](#6-verify-the-artifact-not-the-exit-code) — tools that report success while doing nothing
@@ -191,6 +192,25 @@ semantics, vendor services, sign-in, autofill, anything a person sees).
 - **Untested, say so:** where a feature depends on a bundled or OS-supplied component that varies by
   OS version (a crypto provider, say), run it on the lowest supported version before claiming it.
 
+## 3e. Tests for wording and consistency
+
+Many of the rules in `product-ux.md` can be ordinary host-side tests. Write one the first time a rule is broken,
+because the same class comes back.
+
+| Rule | Test |
+|---|---|
+| No internal words on screen | Search the visible strings, prompts and document templates for every never-say word |
+| Every intro has a title; card bullets stay short | Check the content data, not the rendered screen |
+| Every answer can be edited later | Compare the list of questions with the list the edit page covers |
+| A message or pop-up that was removed stays removed | Assert that its text is gone |
+| One next step, and no state without an exit | Walk every state through the pure function (`product-ux.md` §12) |
+| "Random" is fair | Simulate many runs and check the spread |
+| Hidden content is never rendered | Assert that the real text is absent from the view, not only invisible |
+
+- **Move decisions out of the screen into pure functions:** the next step, when to lock, when to sync, what a drag
+  selects. The part only a device can prove then stays small.
+- **Plant a violation once** and watch the test fail (§6).
+
 ## 4. Real-hardware bug reports
 
 The best bug report in the corpus (paraphrased structure, from a real device test) has five parts, in this order:
@@ -202,6 +222,15 @@ The best bug report in the corpus (paraphrased structure, from a real device tes
 5. **A separate section for anything that needs explicit sign-off before touching** — a pre-existing, unrelated defect gets flagged, with the fix direction proposed, but the report explicitly says *"propose it and wait for my answer rather than applying it."* This is worth keeping as a hard boundary: bundling an unrelated, judgment-call fix into a bug-fix pass is exactly how scope creeps.
 
 The corresponding fix instruction, once given, is typically just: *"Implement your recommendations, publish a beta, push all code, ensure that debug commands such as the one given are documented in the appropriate docs folder before pushing everything up."* — implement, release, and document the diagnostic commands used, all in one pass.
+
+**Feedback also arrives as a burst:** ten to thirty short remarks from someone using the app. Handle it in this order:
+
+1. Number every remark. One sentence can hold three.
+2. Answer the questions first. "What does this mean?" wants an explanation, not a change.
+3. Widen each remark to its class (`product-ux.md` §1).
+4. For a judgement call, offer options and recommend one.
+5. Record what was decided in `docs/DECISIONS.md`, with the person's own words.
+6. Report against the numbers: changed, left and why, and what they should try on their device.
 
 ## 5. UI/adaptive-layout review (screenshot-driven)
 

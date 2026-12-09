@@ -230,13 +230,16 @@ permissions).
 | An answer of… | asks next |
 |---|---|
 | **AI/LLM** | Routing rules between models? What's never sent? Streaming or batch? What does a refusal, a timeout, and a truncated response each look like on screen? Cost ceiling? |
+| **The app generates content** | Who pays: a key in the app, or the person's own AI app? What voice, and is there a hand-made example to match? What may it never write? (`ai-features.md` §1) |
 | **On-device model** | How big is the download, and over what network? Where is it cached, and is integrity verified? What does the app do while it downloads, and if it fails halfway? |
 | **Sensitive data** | Encryption at rest? Passphrase — user-supplied or derived? What's the recovery story if it's forgotten? Who else physically handles the device? Is a demo/fixture dataset needed for testing — and is fabricating data about a real person acceptable here? (In the corpus, it was not.) |
 | **Sync / multi-device** | Which side owns the data? What happens when they disagree? Does a newer client have to talk to an older one — and if so, does the wire format depend on any type that can be renamed? |
+| **Two people share it** | What does each see of the other's, and who decides? Who acts at each step, and what does the other see meanwhile? How quickly must one device follow the other? (`product-ux.md` §8) |
+| **A long questionnaire or setup** | Which questions are needed before first use, and which can wait? In what order? Is there a fast path for repetitive parts? Propose the order and the presets, and let them correct those (`product-ux.md` §3) |
 | **LAN / discovery / accessory** | Real device required for testing — confirmed? What's the manual-address fallback for emulator work? What does "the thing went away" look like, and how long before the app gives up? |
 | **Named safety invariant exists** | What's the automated test that proves it? What's the observable symptom if it's ever violated? Does any module get to opt out? |
 | **Distributed beyond you** | Crash reporting — wanted, or forbidden? Privacy policy needed? What's the update path once someone else has an old build? |
-| **Any UI at all** | What does every screen show with *no data yet*? (Empty states earn their place here — the corpus's rule is that a value computed from nothing must never render as a finding, and an empty first install is the cheapest possible test of it.) |
+| **Any UI at all** | What does the person call the main things in it? Those words go on the screens (`product-ux.md` §2). What does every screen show with *no data yet*? (Empty states earn their place here — the corpus's rule is that a value computed from nothing must never render as a finding, and an empty first install is the cheapest possible test of it.) |
 | **Any failure path at all** | When something doesn't work, what does the user see? A button that does nothing with no explanation is treated as the worst failure mode in this corpus, worse than an error message. |
 
 Two questions worth asking at the end of *every* interview regardless of answers:

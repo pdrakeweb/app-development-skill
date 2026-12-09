@@ -1,0 +1,334 @@
+# Product UX: What a First Pass Gets Wrong
+
+What people expect a finished app to feel like: its words, flows, navigation, status and consistency.
+Read it before building the first screen, and run the self-review (§13) before saying any screen is done.
+
+**Where it comes from:** two days of one owner's feedback on one shipped app, about 430 messages, grouped
+into rules. The owner never complained about the architecture. They corrected wording, flow, hierarchy and
+state, and above all things fixed on one screen and left on its siblings (§1).
+
+**How far to trust it:** one owner and one app. Most rules are ordinary good practice. Those marked
+**Default** are taste: start there, say so, and let this project's owner change them. Their decision goes in
+`docs/DECISIONS.md` and wins over this file.
+
+**Contents:** [1 · Every remark is a class](#1--every-remark-is-a-class) · [2 · Words](#2--words) ·
+[3 · Guided flows](#3--guided-flows) · [4 · Navigation and page structure](#4--navigation-and-page-structure) ·
+[5 · Components and hierarchy](#5--components-and-hierarchy) ·
+[6 · Waiting, failure and status](#6--waiting-failure-and-status) · [7 · Settings](#7--settings) ·
+[8 · Two people, two devices](#8--two-people-two-devices) · [9 · Privacy people can see](#9--privacy-people-can-see) ·
+[10 · Upgrades and recovery](#10--upgrades-and-recovery) · [11 · Documents and exports](#11--documents-and-exports) ·
+[12 · State and the next step](#12--state-and-the-next-step) · [13 · Self-review](#13--self-review-before-you-say-its-done)
+
+The platform skill's overlay of this file adds its components, permissions and lifecycle events.
+
+---
+
+## 1 · Every remark is a class
+
+**The most valuable section.** Almost no repeat request was about something built wrong. It was about
+something fixed in one place and left in another.
+
+- **Search for every instance before fixing one.** "This card has a text link" means all cards. Don't wait to
+  be told "check the others".
+- **Report in a table:** what changed, what stayed, and why. If a rule is applied only where it was reported,
+  say so and list the places still to do.
+- **Judgement still applies.** If the wider change would alter behaviour the owner didn't mention, list those
+  places and ask.
+
+**Check the same rule across every pair:**
+
+| One side | The other |
+|---|---|
+| Screen | PDF, print, notification, widget |
+| Onboarding | Settings |
+| First setup | Later update of the same data |
+| Preview or card | Full page |
+| One person's device | The other's |
+| What the screen says | What the AI prompt and its output say |
+
+**Three changes are always sweeps:**
+
+- **A rename** covers visible text, accessibility labels, notifications, prompts, generated file names,
+  documents, docs, tests, and any script that finds controls by their text.
+  - Keep code identifiers, and keep old saved data readable.
+  - Never blanket-replace button verbs. One sweep turned a Save button into a second "Update…" label.
+- **A removal** covers presets, scale labels, intros, summaries, prompts, validators, tests and docs that
+  mention the thing removed.
+- **A restyle** covers every screen. List them all and mark each one. Check first that design work from other
+  branches or sessions has landed.
+
+**Then:**
+
+- **Siblings get the same abilities.** If one area can be edited, so can the next. If the data has a category,
+  some screen edits it, and a test fails when one is missing.
+- **A symptom with several parts is several defects.** List each, fix each, and say which were root causes.
+- **Find the cause; don't tune a number.** Changing a one-minute retry to two is not a fix.
+- **Run the whole flow again after a logic change,** not only the unit. A duplicate message came back after it
+  had been fixed.
+
+---
+
+## 2 · Words
+
+The largest single source of feedback. Words are behaviour: specify and test them (`testing-and-bugs.md`,
+section 3e).
+
+- **Every screen, section and step opens with a title.** Text that starts with no heading is a bug.
+- **Short definitive statements, then bullets. Never a paragraph.** The owner had to repeat this at least six
+  times, so put it in the spec before the first screen.
+- **Don't explain the obvious.** Delete "tap a month" under a calendar. The test: would a first-time user be
+  lost without this line?
+- **One fact, one place.** A banner, a card and a subtitle that all say the same thing are a defect. Decide which
+  one owns the fact, and delete the rest.
+- **One term per concept, in the user's words.** Keep a say / never-say table in the docs. Internal words
+  (engine, schema, merge, sync relay) never reach a screen.
+- **Say what the person gets, not what the system does.** "Getting your first plan ready", not "Merging
+  profiles".
+- **Name the state, not the mechanism.** "All on" became "Maximum privacy"; a partial state reads "2 of 3 on".
+- **Name the person and the action.** "Ask Sam to open the app on the same Wi-Fi", not "Remote device
+  unavailable".
+- **Don't build assumptions into nouns.** "Morning check-in" is wrong for someone who opens it at night.
+- **Titles carry context.** Use the item's real name once it has one, and "Item 2" until then. Never an internal
+  id.
+- **Buttons start with a verb,** and related actions share one pattern: "Sync by folder", "Sync by message",
+  "Sync now". Saving says "Save changes", whatever the page is called.
+- **Round the numbers.** "About $1", not "$0.93". No raw counters.
+- **Calm and never shaming.** A "no" is as welcome as a "yes".
+
+---
+
+## 3 · Guided flows
+
+Onboarding, questionnaires and setup wizards.
+
+- **One question per page,** two only when they belong together, under a large heading. **Default.**
+- **A single choice moves on by itself;** tapping the answer already chosen keeps it and moves on. Several
+  choices, free text and pickers wait for Next. **Default.**
+  - **Say so before the first question.** Moving to a new page when a control changes fails WCAG 3.2.2 unless
+    the person was told beforehand
+    (<https://www.w3.org/WAI/WCAG22/Understanding/on-input.html>).
+  - Don't move on while a follow-up the answer opened is still unanswered. Scroll it into view.
+- **Save on every answer, and offer "Finish later" on every long flow.** Every optional step has Skip.
+- **Back returns to the last decision,** with that answer highlighted. After a shortcut that answered a whole
+  section, it returns to the shortcut, not to every item in it.
+- **Always show where the person is:** progress split into sections, and a way to jump between them.
+- **Give repetitive sections a fast path.** Three choices work well: yes to everything, a gentle preset, or
+  choose each one. You write the preset as a proposal, and the owner approves what it contains.
+- **Protect custom work.** Once someone has customised a section, a stray tap on a preset must not replace it.
+  Resetting is its own action, confirmed once.
+- **Fill in defaults from what is known, and never overwrite an answer.** If a mapping is your guess, tell the
+  owner.
+- **Scales run the same way everywhere,** low to high. Don't ask two questions that are nearly the same.
+- **Order by comfort:** common and easy first, sensitive last. Propose the order, then let the owner correct it.
+- **A pick-N question counts** ("3 of 5"), and one tap too many explains itself instead of doing nothing.
+- **"Select all" doesn't look like one more option.**
+- **A long list filled from nothing needs its own short wizard,** and a way to redo one category later.
+- **Finishing goes straight home** with a brief message. No "You're done" page unless it has a job.
+- **Every answer can be changed later from one place.** A test checks that no question is missing from it.
+
+---
+
+## 4 · Navigation and page structure
+
+- **Home answers three things, in order:** what needs you, what is under way, and reference material. Until setup
+  is finished, guidance comes first.
+- **Rarely used things leave the front page** for Settings or a menu.
+- **Tapping a card opens it.** No "Open" link beside its title.
+- **A link to a category lands in that category,** not on the general page.
+- **Previews show what matters first,** favourites for example, in a stable order.
+- **Long lists become tabs or groups.** An "add" field sits inside the group it adds to.
+- **Summaries show counts; the list is one tap away.**
+- **Edit in place.** Tap the date to change the date. Don't reopen a wizard for one value.
+- **Hide what doesn't apply.** A picker goes once the choice is agreed; a sync icon shows only when someone must
+  act.
+- **Siblings have the same entry points** (§1). If a page counts something, there is a way to add one.
+- **The top bar says where you are:** the item, then the part of it.
+
+---
+
+## 5 · Components and hierarchy
+
+`design-phase.md` covers tokens, mockups and contrast. These are the rules between a token and a screen.
+
+- **Importance decides the button.** One filled primary action per screen; outlined for secondary; small and
+  quiet for the rest.
+- **Actions are buttons, not text links. Default.** Links are for backing out: Cancel, Not now, Finish later.
+- **The same action looks the same everywhere.** It may be smaller on a collapsed card than on an open one.
+- **A minor action is a small icon,** not a wide button. Give it an accessible label.
+- **Notes and hints never look tappable.** Quiet text, not the link colour.
+- **What must not be forgotten sits next to the primary action,** not further up the page.
+- **Cards in a row share one height** in every state. Icons line up with the title. Switches have space around
+  them.
+- **The page's own name is its largest text.** The kind of page is a small label above it.
+- **Shared and private use one icon pair, everywhere,** and a screen reader says which.
+- **One palette per screen.** Mixing two reads as a mistake.
+- **A screen is never a wall.** Fold what is complete, count instead of listing, leave white space.
+- **"It feels clinical" means all buttons and text.** Offer about ten concrete ideas and let the owner pick:
+  status cards, a timeline, small charts, tiles instead of checkboxes, icons, more varied spacing.
+- **Hidden content is never rendered.** Draw placeholder shapes. Blurred real text can still be read by a screen
+  reader, copied or captured.
+
+---
+
+## 6 · Waiting, failure and status
+
+- **No silent waits.** Work in progress shows movement and time. Waiting on a person says who, and for what.
+- **Every wait ends.** Give each attempt and the whole operation a limit, then say what the person can do.
+  About 20 seconds an attempt and 2 minutes in all suited finding a nearby device.
+- **Progress follows the clock against an estimate.** When a run passes it, extend the estimate, let the bar step
+  back, and show the new time. Never sit at 99%.
+- **Background work stays quiet.** Only something the person started shows a spinner.
+- **A banner means someone must act.** It carries the button that does it. "Last synced" is not a banner.
+- **Success gets a brief message, not a pop-up to dismiss.**
+- **A failure says what happened and what to do next.** Never show a raw exception.
+- **No control does nothing.** A disabled one says why.
+- **A checkmark means done and verified.** Write down what turns it off again, and whether it expires.
+- **"It's stuck" is often a hidden blocker.** If progress depends on someone's answer, say so at the top of that
+  person's screen.
+- **A destructive action states its cost and asks once.** Easily undone actions don't ask at all.
+- **Estimates are labelled as estimates** until they have been measured.
+
+---
+
+## 7 · Settings
+
+- **Each section reports its own status** in one line. A finished one folds away with a checkmark; an unfinished
+  one stays open and says what is left. **Default.**
+- **An option shows its own settings, and only when chosen.** Setup steps appear after the tap.
+- **Each setting has one home,** in the area it affects. Where to shop is not an AI setting.
+- **Offer quality, not expense:** Good, Better, Best, each with what it costs and how long it takes. Round costs
+  up. If the spending cap is less than one run, say so.
+- **Defaults are deliberate.** Release builds default to the safe value, and turning it off says what that
+  exposes.
+- **State a constraint where it bites.** If one of two switches must stay on, the screen enforces it and says so.
+- **Say which settings are shared and which stay on this device.**
+- **A removed option is gone everywhere** (§1): onboarding, settings, docs and prompts.
+- **Onboarding and Settings use the same words** for the same thing.
+
+---
+
+## 8 · Two people, two devices
+
+For any app where two people's devices must agree. A first pass almost always under-builds this.
+
+- **Both devices show the same truth.** One timestamp feeds every "last synced" and every checkmark.
+- **"Synced" means the other device has it.** One suggestion took minutes to arrive while both screens said
+  "synced just now".
+- **An action the other person must see is sent at once.** Routine changes can wait a minute and go together.
+- **One order for every sync:** the fast local way, then the remote one, then a warning once both have failed
+  within the limit (§6).
+- **Write the schedule down:** how often in the foreground, in the background, and when the app isn't running.
+- **Every blocker names who acts.** That person sees the action; the other sees "Waiting for Sam to…".
+- **When one person starts something shared, the other can join** from the top of their home screen.
+- **Roles are separate and visible.** Whoever sets something up need not be the one who leads it.
+- **Offer a path that doesn't depend on one vendor's cloud,** such as a shared folder or an encrypted file sent by
+  message. Recognise an incoming file without an "import" step.
+- **Answer "is this safe?" in one line,** beside the option.
+- **Pairing is checked on both devices,** for example a code to scan plus a number each person confirms. Have a
+  way that needs no camera.
+- **Test with two devices.** One device cannot show any of this.
+
+---
+
+## 9 · Privacy people can see
+
+For apps that hold sensitive data. Number the invariants and check each by name in every audit (`SKILL.md`).
+
+- **Say who sees what once, at the start, in plain words.** Be exact: "only if you both choose to". Then don't
+  repeat it.
+- **Sharing is opt-in, and mutual where two people are involved.** Never reveal a one-sided no.
+- **Reveal late.** Don't generate or list what someone shouldn't see yet.
+- **Notifications, file names and print jobs stay neutral.** They appear on lock screens and shared printers.
+- **Ask for the least data, at the moment it is needed,** and keep only what is used: the place name, not the
+  coordinates.
+- **Be honest about limits,** on screen and in the docs. Say what is only a promise, and what can't be recovered.
+- **Each invariant has a named test.** "The real title is never in the view before it is unlocked."
+
+---
+
+## 10 · Upgrades and recovery
+
+- **A new version installs over any older one and loses nothing.** Test it with realistic data in place.
+- **Stored data only gains fields,** with defaults that keep the old behaviour. Content that is dropped stops being
+  asked; old answers are ignored, not deleted.
+- **After an update, ask only the new questions, once.** A change of wording or order asks nothing.
+- **"What's new" appears once per release,** in user terms. A fresh install skips it.
+- **Recovery is explained before it is needed,** in short statements: what comes back, what happens if one device is
+  lost, or both, or the key.
+- **Restoring adds what is missing and never removes.**
+- **Archive rather than delete.** Finished things stay, greyed, and can be reopened.
+- **Erasing one device leaves the other person's copy alone,** and says so.
+
+---
+
+## 11 · Documents and exports
+
+- **A generated document is designed, not dumped.** If a hand-made one exists, copy its layout.
+- **Reading order is part of the spec,** and the same on screen and on paper.
+- **Put the conclusion on the cover,** in one line.
+- **"All pages" means all the pages this person may read.** Check the output against the list of parts.
+- **Say who a page is for** in the same corner of every page, not in its title.
+- **Keep preparation apart from instructions.** One is read before, the other during.
+- **Open a finished file in the system viewer.** Don't start with the print dialog.
+- **Assume the printer is shared.** A private document starts with a neutral cover.
+- **Show a real sample, before and after, before a style change goes everywhere.**
+
+---
+
+## 12 · State and the next step
+
+- **Compute the next step in one pure function,** from stored state, and test it. Screens show its answer and never
+  work out their own.
+- **Every state has an exit.** One app's second item was created and appeared nowhere, because Home was still
+  waiting for the last part of the first.
+- **Contradictory messages are a state bug.** "You've both finished" beside "Sam still has questions to answer"
+  is not fixed by rewording.
+- **Stages have names,** and every checkmark on a timeline has a label.
+- **Optional means optional.** A missing date blocks nothing.
+- **Write down what happens when an answer is missing:** whose answer counts, then which default.
+- **"Random" is specified.** State the constraints and the weights, then simulate many runs and look at the spread.
+- **Questions and other content are data,** built by a script and checked by a validator: every intro has a title,
+  no reference is stale, no real name ships.
+
+---
+
+## 13 · Self-review before you say it's done
+
+**The owner is the designer, not the tester.** Duplicates, stale words and missed siblings are yours to find. Run
+this on every screen the change touches and on its siblings (§1). Skip lines that don't apply; every other "no"
+is a defect.
+
+**Words**
+1. Does every screen, section and step have a title, and no paragraphs?
+2. Is nothing obvious explained, and no fact stated twice on one screen?
+3. Does every label come from the say / never-say table?
+
+**Structure and looks**
+4. Does each screen match the approved mockup, side by side, in light and dark?
+5. Is there one clear primary action, and does the same action look the same everywhere?
+6. Does nothing look tappable that isn't?
+7. Does it hold with the longest label, large text, a narrow screen, no data and an error?
+8. Does each preview show what matters first, and each link land where it says?
+
+**Flow**
+9. Does Back return to the last decision? Is every answer saved at once?
+10. Can everything entered during setup be changed later?
+11. Does every state have an exit, with no two messages that disagree?
+
+**Status**
+12. Does every wait show time, end, and then say what to do?
+13. Does every banner need someone to act, and say who?
+14. Does every control respond, and every failure name a next step?
+
+**Trust**
+15. Was each privacy invariant checked by name, including notifications, file names and printouts?
+16. Does an upgrade over the last release keep everything and ask only what is new?
+17. With two devices: does the other one follow, and do both say the same?
+
+**Completeness**
+18. Did every rename, removal and restyle cover screens, prompts, documents, docs and tests?
+19. Are the spec, the decisions and the tests updated in the same change?
+20. Does the report say what was **not** checked, and what the owner should try on a real device?
+
+**Never claim a check you couldn't make.** "Passed on an emulator; please try it on your phone" is a complete
+answer. "Works on the phone" is not, unless it ran on one.

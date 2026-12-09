@@ -86,7 +86,9 @@ worked, in this order:
 4. **The named safety/correctness invariant** (interview Q9), phrased so it can be pasted verbatim
    into an audit prompt.
 5. **Screens, or surfaces** — one section each: what it shows, what it reads, what rules it must
-   honour. Include what each shows **with no data yet**.
+   honour. Include what each shows **with no data yet**. Start the section with the **wording rules**: a
+   title on every screen, short statements instead of paragraphs, and a say / never-say table
+   (`product-ux.md` §2).
 6. **Background work** — what runs when the UI isn't up, what schedules it, what it must never do.
 7. **Data and permissions** — what's stored, where, and backup eligibility, plus a **permission
    table** with one row per restricted capability and these columns: the permission, **Essential or
@@ -218,6 +220,9 @@ A normal build-review-fix loop, with three rules that come straight from what wo
   them mechanically would have left a signal permanently dead.
 - **Pin every version in one place**, so a compiler and its code-generating plugins cannot drift
   apart. The platform skill says where that place is.
+
+- **A pass that touches a screen ends with the self-review** (`product-ux.md` §13), on that screen and its
+  siblings. The owner shouldn't be the one who finds the card you missed.
 
 Keep `CLAUDE.md`, the plan's built/not-built sections, and any schema contract current as you go.
 A doc updated at the end of the session is a doc written from memory.
