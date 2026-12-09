@@ -1,0 +1,20 @@
+{
+  "name": "app-development",
+  "version": "0.1.0",
+  "description": "The platform-neutral process for building an app with Claude Code: a calibrated intake interview, a spec, a plan approved before any code, parallel Feature Workers feeding one Release Coordinator, an adversarial audit, agent-executable tests, and a release. Platform skills (such as android-app-development) build on it.",
+  "author": {
+    "name": "pdrakeweb"
+  },
+  "homepage": "https://github.com/pdrakeweb/app-development-skill",
+  "repository": "https://github.com/pdrakeweb/app-development-skill",
+  "license": "Apache-2.0",
+  "keywords": [
+    "app-development",
+    "process",
+    "interview",
+    "planning",
+    "parallel-development",
+    "release",
+    "code-review"
+  ]
+}

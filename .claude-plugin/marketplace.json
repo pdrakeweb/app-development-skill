@@ -1,0 +1,15 @@
+{
+  "name": "pdrakeweb-app",
+  "owner": { "name": "pdrakeweb" },
+  "metadata": {
+    "description": "A platform-neutral process-spine skill for building apps with Claude Code.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "app-development",
+      "source": "./",
+      "description": "Guided, gated workflow for specifying, planning, building in parallel, auditing, testing and shipping an app on any platform."
+    }
+  ]
+}

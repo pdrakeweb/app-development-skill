@@ -1,0 +1,26 @@
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      # Same script contributors run locally; CI must not drift from it.
+      # PowerShell 7 (pwsh) is preinstalled on ubuntu-latest, so the release-plan
+      # tests run here too.
+      - name: Validate repository
+        run: bash tools/validate-repo.sh
