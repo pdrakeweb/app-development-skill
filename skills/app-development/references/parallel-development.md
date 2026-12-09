@@ -64,11 +64,11 @@ than they can keep track of.
 |---|---|
 | One branch at a time: release, revert, reapply, conflict rejection, automatic fix, upload | Real runs |
 | Telling workers their outcome | Real runs |
-| Batching, and holding for a worker | Three real batches of three to five branches. Two were held for work that then arrived and shared the release. The coordinator resolved their merge conflicts |
+| Batching, and holding for a worker | Four real batches of two to five branches. Two were held for work that then arrived and shared the release. The coordinator resolved their merge conflicts |
 | An infrastructure failure: undone, left queued, retried | One real run. The retry was released |
-| Queueing a tagged commit, then a fresh branch (§3) | **One real release,** with the worker's session open on its next branch |
-| Moving older release files aside (§8) | One real release |
-| Learned run estimates (§7) | Tests, and a replay of 17 recorded releases. **Only just live** |
+| Queueing a tagged commit, then a fresh branch (§3) | Two real releases. In one, the worker's session was already open on its next branch |
+| Moving older release files aside (§8) | Two real releases |
+| Learned run estimates (§7) | Tests, a replay of 17 recorded releases, and **one real release:** forecast at 11.5 minutes before it started, it took 10.9 |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). **Not yet proven in production** |
 
 ---
@@ -523,8 +523,8 @@ version it is expected in, beside its state ("held to share a release", "waiting
 - **Countdowns and progress bars run in the page,** from start and end times in the data. Each refresh
   corrects them, so they can jump; that is fine.
 - **Give the next release a bar before its tests start, too.** Fill it from when its first work began,
-  or from the last release if that is later, to its expected time. (Designed, but not yet live in the
-  reference implementation, which shows the bar only during the run.)
+  or from the last release if that is later, to its expected time. (Live in the reference
+  implementation, but not yet seen there with real work waiting.)
 - **Replay the same wait decision forward** (§7), with the registered finish times and the learned run
   times. **Why:** a separate estimate would sooner or later disagree with what the watcher does.
 - Keep it a pure function with tests.
