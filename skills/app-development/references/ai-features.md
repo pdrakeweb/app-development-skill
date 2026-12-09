@@ -1,11 +1,11 @@
 # AI Features: Apps That Generate Content
 
-For an app whose users read something a model wrote: a plan, a story, a summary, instructions. It covers what
+For an app whose users read something a model wrote: a recipe, a workout plan, a summary, instructions. It covers what
 the person sees and how the output is kept good. Keys, hosts, streaming and on-device models belong to the
 platform skill; which model to call belongs to the vendor's current documentation.
 
-**Where it comes from:** one shipped app that generates long, structured documents, and its owner's feedback on
-them. The numbers are that app's. Use them as starting points.
+**Where it comes from:** one owner's feedback on a shipped app that generates long, structured documents. The
+numbers are starting points, not requirements.
 
 **Contents:** [1 · Decide first](#1--decide-first) · [2 · Before and during a run](#2--before-and-during-a-run) ·
 [3 · The writing](#3--the-writing) · [4 · The output contract](#4--the-output-contract) ·
@@ -45,8 +45,8 @@ Ask these with interview question 6 (`intake-interview.md`):
 
 - **Define a voice, then show it.** Name a human register, and put one short before-and-after pair in the prompt.
   **Why:** adjectives alone ("warm, natural") didn't stop it sounding like an AI.
-- **Keep two registers apart.** Story is flowing prose in short paragraphs. Instructions are bullets, one action
-  each. A rule written for one spoils the other.
+- **Keep two registers apart.** A recipe's introduction is flowing prose in short paragraphs. Its method is
+  steps, one action each. A rule written for one spoils the other.
 - **Instructions are explicit:** who does what, with what, and where. No ids, no unexplained shorthand, full links.
 - **Use the app's vocabulary in the prompt, the context file, the validator messages and file names.** A rename that
   misses the prompt brings the old word back in the output (`product-ux.md` §1).
@@ -71,9 +71,10 @@ Ask these with interview question 6 (`intake-interview.md`):
 
 Repeated runs drift towards the same result.
 
-- **Record a short shape for each result:** a handful of fixed choices, such as pace, length and ending.
-- **Require a difference, and check it.** One app's rule: a new result differs from each of the last two in at least
-  3 of 6.
+- **Record a short shape for each result:** a handful of fixed choices. A workout plan might record intensity,
+  duration, equipment and focus.
+- **Require a difference, and check it.** For example, a new result differs from each of the last two in at
+  least half of the tracked traits.
 - **Choose topics in code,** weighted towards those not used yet, and not all in advance. Simulate many runs to check
   the spread.
 - **Examples given as inspiration are not content.** Sample them at random, strip their sources, and tell the model

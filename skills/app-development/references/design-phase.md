@@ -126,8 +126,8 @@ mockups are history; the token file is not.
 ### The design of record is an acceptance test
 
 **Until a screen is built, its approved mockup says what "done" looks like.** Put a screenshot beside the
-mockup, screen by screen, before calling it finished. **Why:** one app's owner picked from five designs, and the
-first build ignored the choice: small titles, long narrative, the wrong hierarchy.
+mockup, screen by screen, before calling it finished. **Why:** a build can use the chosen palette and still get
+the hierarchy wrong: small titles and dense text where the mockup had large headings and white space.
 
 - **Compare hierarchy first,** then spacing, then colour. A build often gets the palette right and the sizes wrong.
 - **Study supplied inspiration for layout and flow,** not only colour.

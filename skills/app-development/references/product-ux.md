@@ -51,7 +51,8 @@ something fixed in one place and left in another.
 - **A rename** covers visible text, accessibility labels, notifications, prompts, generated file names,
   documents, docs, tests, and any script that finds controls by their text.
   - Keep code identifiers, and keep old saved data readable.
-  - Never blanket-replace button verbs. One sweep turned a Save button into a second "Update…" label.
+  - Never blanket-replace button verbs. Renaming a page from "Edit recipe" to "Update recipe" must not turn its
+    "Save changes" button into a second "Update recipe".
 - **A removal** covers presets, scale labels, intros, summaries, prompts, validators, tests and docs that
   mention the thing removed.
 - **A restyle** covers every screen. List them all and mark each one. Check first that design work from other
@@ -63,8 +64,8 @@ something fixed in one place and left in another.
   some screen edits it, and a test fails when one is missing.
 - **A symptom with several parts is several defects.** List each, fix each, and say which were root causes.
 - **Find the cause; don't tune a number.** Changing a one-minute retry to two is not a fix.
-- **Run the whole flow again after a logic change,** not only the unit. A duplicate message came back after it
-  had been fixed.
+- **Run the whole flow again after a logic change,** not only the unit. A duplicate that was fixed can return
+  through another path.
 
 ---
 
@@ -76,24 +77,24 @@ section 3e).
 - **Every screen, section and step opens with a title.** Text that starts with no heading is a bug.
 - **Short definitive statements, then bullets. Never a paragraph.** The owner had to repeat this at least six
   times, so put it in the spec before the first screen.
-- **Don't explain the obvious.** Delete "tap a month" under a calendar. The test: would a first-time user be
-  lost without this line?
+- **Don't explain the obvious.** Delete "Enter your email" under a field labelled Email. The test: would a
+  first-time user be lost without this line?
 - **One fact, one place.** A banner, a card and a subtitle that all say the same thing are a defect. Decide which
   one owns the fact, and delete the rest.
 - **One term per concept, in the user's words.** Keep a say / never-say table in the docs. Internal words
   (engine, schema, merge, sync relay) never reach a screen.
-- **Say what the person gets, not what the system does.** "Getting your first plan ready", not "Merging
-  profiles".
-- **Name the state, not the mechanism.** "All on" became "Maximum privacy"; a partial state reads "2 of 3 on".
-- **Name the person and the action.** "Ask Sam to open the app on the same Wi-Fi", not "Remote device
-  unavailable".
-- **Don't build assumptions into nouns.** "Morning check-in" is wrong for someone who opens it at night.
-- **Titles carry context.** Use the item's real name once it has one, and "Item 2" until then. Never an internal
+- **Say what the person gets, not what the system does.** "Getting your reading list ready", not "Rebuilding the
+  library index".
+- **Name the state, not the mechanism.** A group of alert switches reads "Every alert", "Some alerts" or "No
+  alerts", not "All on"; a partial state can say "2 of 3 on".
+- **Name the person and the action.** "Waiting for Priya to approve this expense", not "Approval pending".
+- **Don't build assumptions into nouns.** "Lunch-break workout" is wrong for someone who trains at 6 p.m.
+- **Titles carry context.** Use the item's own name once it has one, and "Draft 2" until then. Never an internal
   id.
-- **Buttons start with a verb,** and related actions share one pattern: "Sync by folder", "Sync by message",
-  "Sync now". Saving says "Save changes", whatever the page is called.
-- **Round the numbers.** "About $1", not "$0.93". No raw counters.
-- **Calm and never shaming.** A "no" is as welcome as a "yes".
+- **Buttons start with a verb,** and related actions share one pattern: "Export as PDF", "Export as CSV",
+  "Export now". Saving says "Save changes", whatever the page is called.
+- **Round the numbers.** "About 5 minutes", not "4 min 47 s". No raw counters.
+- **Calm and never shaming.** A missed day is not an error, and declining is as welcome as accepting.
 
 ---
 
@@ -112,14 +113,16 @@ Onboarding, questionnaires and setup wizards.
 - **Back returns to the last decision,** with that answer highlighted. After a shortcut that answered a whole
   section, it returns to the shortcut, not to every item in it.
 - **Always show where the person is:** progress split into sections, and a way to jump between them.
-- **Give repetitive sections a fast path.** Three choices work well: yes to everything, a gentle preset, or
-  choose each one. You write the preset as a proposal, and the owner approves what it contains.
+- **Give repetitive sections a fast path.** Three choices work well: all of them, a starter set, or choose each
+  one. A notification setup might offer "Turn everything on", "Start with the essentials" and "Choose each
+  one". You write the preset as a proposal, and the owner approves what it contains.
 - **Protect custom work.** Once someone has customised a section, a stray tap on a preset must not replace it.
   Resetting is its own action, confirmed once.
 - **Fill in defaults from what is known, and never overwrite an answer.** If a mapping is your guess, tell the
   owner.
 - **Scales run the same way everywhere,** low to high. Don't ask two questions that are nearly the same.
-- **Order by comfort:** common and easy first, sensitive last. Propose the order, then let the owner correct it.
+- **Order by effort and sensitivity:** common and easy first, sensitive or tedious last. A health form asks name
+  and height before medication. Propose the order, then let the owner correct it.
 - **A pick-N question counts** ("3 of 5"), and one tap too many explains itself instead of doing nothing.
 - **"Select all" doesn't look like one more option.**
 - **A long list filled from nothing needs its own short wizard,** and a way to redo one category later.
@@ -174,7 +177,7 @@ Onboarding, questionnaires and setup wizards.
 
 - **No silent waits.** Work in progress shows movement and time. Waiting on a person says who, and for what.
 - **Every wait ends.** Give each attempt and the whole operation a limit, then say what the person can do.
-  About 20 seconds an attempt and 2 minutes in all suited finding a nearby device.
+  About 20 seconds an attempt and 2 minutes in all is a reasonable start for a network search.
 - **Progress follows the clock against an estimate.** When a run passes it, extend the estimate, let the bar step
   back, and show the new time. Never sit at 99%.
 - **Background work stays quiet.** Only something the person started shows a spinner.
@@ -195,9 +198,9 @@ Onboarding, questionnaires and setup wizards.
 - **Each section reports its own status** in one line. A finished one folds away with a checkmark; an unfinished
   one stays open and says what is left. **Default.**
 - **An option shows its own settings, and only when chosen.** Setup steps appear after the tap.
-- **Each setting has one home,** in the area it affects. Where to shop is not an AI setting.
-- **Offer quality, not expense:** Good, Better, Best, each with what it costs and how long it takes. Round costs
-  up. If the spending cap is less than one run, say so.
+- **Each setting has one home,** in the area it affects. A default shipping address is not a security setting.
+- **Offer quality, not expense.** Name the options for the result ("Quick", "Standard", "Thorough"), each with
+  what it costs and how long it takes. Round costs up. If a spending cap is less than one run, say so.
 - **Defaults are deliberate.** Release builds default to the safe value, and turning it off says what that
   exposes.
 - **State a constraint where it bites.** If one of two switches must stay on, the screen enforces it and says so.
@@ -212,20 +215,20 @@ Onboarding, questionnaires and setup wizards.
 For any app where two people's devices must agree. A first pass almost always under-builds this.
 
 - **Both devices show the same truth.** One timestamp feeds every "last synced" and every checkmark.
-- **"Synced" means the other device has it.** One suggestion took minutes to arrive while both screens said
-  "synced just now".
+- **"Synced" means the other device has it.** Your own upload finishing is not enough to say "synced just now".
 - **An action the other person must see is sent at once.** Routine changes can wait a minute and go together.
 - **One order for every sync:** the fast local way, then the remote one, then a warning once both have failed
   within the limit (§6).
 - **Write the schedule down:** how often in the foreground, in the background, and when the app isn't running.
-- **Every blocker names who acts.** That person sees the action; the other sees "Waiting for Sam to…".
+- **Every blocker names who acts.** That person sees the action; the other sees "Waiting for Priya to…".
 - **When one person starts something shared, the other can join** from the top of their home screen.
-- **Roles are separate and visible.** Whoever sets something up need not be the one who leads it.
+- **Roles are separate and visible.** Whoever creates a shared trip need not be the one who books it. Show both
+  on the card.
 - **Offer a path that doesn't depend on one vendor's cloud,** such as a shared folder or an encrypted file sent by
   message. Recognise an incoming file without an "import" step.
 - **Answer "is this safe?" in one line,** beside the option.
-- **Pairing is checked on both devices,** for example a code to scan plus a number each person confirms. Have a
-  way that needs no camera.
+- **Pairing is checked on both devices,** for example both screens show the same short number and each person
+  taps Match. Offer a way that needs no camera.
 - **Test with two devices.** One device cannot show any of this.
 
 ---
@@ -234,15 +237,17 @@ For any app where two people's devices must agree. A first pass almost always un
 
 For apps that hold sensitive data. Number the invariants and check each by name in every audit (`SKILL.md`).
 
-- **Say who sees what once, at the start, in plain words.** Be exact: "only if you both choose to". Then don't
-  repeat it.
-- **Sharing is opt-in, and mutual where two people are involved.** Never reveal a one-sided no.
-- **Reveal late.** Don't generate or list what someone shouldn't see yet.
+- **Say who sees what once, at the start, in plain words.** Be exact: "Your housemates see this only if you
+  share it". Then don't repeat it.
+- **Sharing is opt-in, and mutual where two people are involved.** A "times we're both free" view shows only the
+  overlap and never reveals who blocked a slot.
+- **Reveal late.** Don't generate or list what someone shouldn't see yet. A quiz app doesn't load the answer key
+  before the student submits.
 - **Notifications, file names and print jobs stay neutral.** They appear on lock screens and shared printers.
-- **Ask for the least data, at the moment it is needed,** and keep only what is used: the place name, not the
-  coordinates.
+- **Ask for the least data, at the moment it is needed,** and keep only what is used: the age band, not the
+  birth date.
 - **Be honest about limits,** on screen and in the docs. Say what is only a promise, and what can't be recovered.
-- **Each invariant has a named test.** "The real title is never in the view before it is unlocked."
+- **Each invariant has a named test.** "The note text is never in the view tree while the app is locked."
 
 ---
 
@@ -267,10 +272,11 @@ For apps that hold sensitive data. Number the invariants and check each by name 
 - **Reading order is part of the spec,** and the same on screen and on paper.
 - **Put the conclusion on the cover,** in one line.
 - **"All pages" means all the pages this person may read.** Check the output against the list of parts.
-- **Say who a page is for** in the same corner of every page, not in its title.
-- **Keep preparation apart from instructions.** One is read before, the other during.
+- **Say who a page is for** ("Staff copy", "Customer copy") in the same corner of every page, not in its title.
+- **Keep preparation apart from instructions.** A recipe lists shopping and prep first and the method after: one
+  is read before, the other during.
 - **Open a finished file in the system viewer.** Don't start with the print dialog.
-- **Assume the printer is shared.** A private document starts with a neutral cover.
+- **Assume the printer is shared.** A private document, such as a medical summary, starts with a neutral cover.
 - **Show a real sample, before and after, before a style change goes everywhere.**
 
 ---
@@ -279,13 +285,13 @@ For apps that hold sensitive data. Number the invariants and check each by name 
 
 - **Compute the next step in one pure function,** from stored state, and test it. Screens show its answer and never
   work out their own.
-- **Every state has an exit.** One app's second item was created and appeared nowhere, because Home was still
-  waiting for the last part of the first.
-- **Contradictory messages are a state bug.** "You've both finished" beside "Sam still has questions to answer"
-  is not fixed by rewording.
+- **Every state has an exit.** A second order that is created but appears nowhere, because Home is still
+  waiting on the last step of the first, is a dead end.
+- **Contradictory messages are a state bug.** "All tasks done" beside "2 tasks remaining" is not fixed by
+  rewording.
 - **Stages have names,** and every checkmark on a timeline has a label.
 - **Optional means optional.** A missing date blocks nothing.
-- **Write down what happens when an answer is missing:** whose answer counts, then which default.
+- **Write down what happens when a value is missing or two people disagree:** whose counts, then which default.
 - **"Random" is specified.** State the constraints and the weights, then simulate many runs and look at the spread.
 - **Questions and other content are data,** built by a script and checked by a validator: every intro has a title,
   no reference is stale, no real name ships.
