@@ -65,6 +65,17 @@ Check 'settle: docs go while the release settles' (S @((Q a 'normal' 1), (Q d 'n
 Check 'settle: never past the cap' (S @((Q a 'normal' 38), (Q b 'normal' 0))) 'go a,b'
 Check 'settle: the forecast counts it' ((@(Get-ReleaseForecast @((Q a)) @() 10 $false $null 0 2 6) | ForEach-Object { "$($_.Branches -join '+')@$($_.Ready)" }) -join ' ') 'a@16'
 
+# After a missed hold, no second one for registered work on that queue.
+function N($q, $in, $settle = 0) { Get-ReleaseDecision $q $in 10 $false 2 $settle $true }
+Check 'no hold: after a missed hold it goes' (Show (N @((Q a)) @((W x 5)))) 'go a'
+Check 'no hold: says why' (N @((Q a)) @((W x 5))).Why 'an earlier hold missed its work, so there is no second one'
+Check 'no hold: nothing registered keeps its reason' (N @((Q a)) @()).Why 'no other work is registered'
+Check 'no hold: the settle time still applies' (Show (N @((Q a 'normal' 1)) @((W x 5)) 6)) 'wait a'
+Check 'no hold: asap still goes alone' (Show (N @((Q a), (Q b 'asap')) @((W x 5)))) 'go b'
+function FN($q, $in) { (@(Get-ReleaseForecast $q $in 10 $false $null 0 2 6 $true) | ForEach-Object { "$($_.Branches -join '+')@$($_.Ready)" }) -join ' ' }
+Check 'no hold: forecast goes without the work' (FN @((Q a 'normal' 6)) @((W x 5))) 'a@10 x@21'
+Check 'no hold: a docs run does not clear it' (FN @((Q a 'normal' 1), (Q d 'normal' 1 $false)) @((W x 9))) 'a@15 x@25'
+
 Check 'why: held long enough' (Get-ReleaseDecision @((Q a 'normal' 38)) @((W x 5)) 10).Why 'a queued branch has been held long enough'
 Check 'why: too far off' (Get-ReleaseDecision @((Q a)) @((W x 78)) 10).Why 'the next work is too far off to be worth the delay'
 

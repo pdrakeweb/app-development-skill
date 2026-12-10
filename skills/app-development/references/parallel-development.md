@@ -70,7 +70,7 @@ than they can keep track of.
 | Moving older release files aside (§8) | Two real releases |
 | Learned run estimates (§7) | Tests, a replay of 17 recorded releases, and **one real release:** forecast at 11.5 minutes before it started, it took 10.9 |
 | Release levels (§4) | Tests, a replay of 34 past releases, and eight real ones: two minor, six point. **No major yet, and no batch has failed after its version bump** |
-| Longer holds (§7) | Tests, and **one real hold past the old limits, which didn't pay:** three finished branches waited 16 minutes for work that didn't arrive in time. The normal cap then went down to 1.5 cycles |
+| Longer holds (§7) | Tests, and **one real hold past the old limits, which didn't pay:** three finished branches waited 16 minutes for work that didn't arrive in time. The normal cap then went down to 1.5 cycles, and a missed hold became the last. **Neither has been seen in a real run yet** |
 | Clearing old worktrees (§4) | Tests on throwaway worktrees. **Not yet run on real ones** |
 | The settle time (§7) | Tests, and a replay of two days of arrivals. **No release has waited for it yet** |
 | Building the release once, and smoke-testing that build (§5) | Eight real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
@@ -460,13 +460,18 @@ can-wait 0.25. With C = 10, one arrival, and everything normal:
   - **History:** raising the caps from 2 and 6 cycles to 4 and 12 barely mattered (a cap had ended a hold once
     in 33 decisions). Then a chain of two holds kept three finished branches 16 minutes, so normal went to 1.5.
   - **A cap doesn't fix a wrong estimate.** Replayed with that day's numbers, the new cap would have ended that
-    chain only a minute sooner: the cycle was 10.8 minutes then, so the cap was 16. The holds were for estimates
-    that were wrong.
+    chain only a minute sooner: the cycle was 10.8 minutes then, so the cap was 16. The next rule does.
+- **A missed hold is the last one for that queue.** When a hold runs out and its work still hasn't queued, hold
+  no more for registered work until a release starts. The settle time still applies. **Why:** an estimate that
+  was wrong once is likely wrong again. That 16-minute chain would have ended after its first hold, 8 minutes in.
+  - The decision function takes a flag (`$NoHold`). The watcher keeps the state: what the hold waited for, and
+    its deadline.
+  - **If a hold switches to other work, keep the first deadline.** Otherwise a run of switches is a chain.
+  - **Clear it when a release starts or the queue empties.** A docs or tooling branch that goes on its own isn't
+    a release.
 - **Nothing is held for work nobody registered, so have workers register early.** That was the reason to
   go in 18 of those 33 decisions, more than any other. Some of the 18 were one worker queueing change after
   change, with nothing to share; no rule helps there.
-- **Each new estimate can start another hold.** The first hold past the old limits was two in a row, for two
-  different pieces of work, and neither arrived in time. The longer the holds, the more a wrong estimate costs.
 - **`asap` goes at once,** with nothing that isn't also `asap`, so no ordinary branch can fail it.
 - **Changes that don't reach the app never wait.** They have no release to share.
 - **A running integration is never interrupted,** even for `asap`.
