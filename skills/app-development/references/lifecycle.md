@@ -115,6 +115,22 @@ Companion artifacts, created here when the interview called for them:
 
   Add "what would change this" to each line. An *Assumed* line is the first thing to re-check when
   the user comes back; a *Proposed* line must never be built as if it were decided.
+- **Intent documents** (for example `docs/intent/`), written before the first line of code, one short page each.
+  The spec says what to build. These say why it works the way it does, so a question the spec doesn't answer gets
+  the answer the owner would give:
+  - **Purpose:** who it is for, and what it must never become.
+  - **Experience:** how it should feel, and the words it uses.
+  - **Journeys:** first run, a normal day, a failure, an upgrade, and what the person sees at each. A plant-care
+    app's page might say a first-time user sees a watering schedule within a minute.
+  - **Privacy and trust:** what is private, what is shared, and what the app promises.
+  - **Data and upgrades:** what is kept, what survives an update, and how a lost phone is recovered.
+  - **Content or the AI's voice,** when the app ships or generates content.
+  - **Decisions:** `DECISIONS.md`, in the owner's own words.
+
+  Draft them from the interview, show them to the owner, and let them correct the draft. Every worker and subagent
+  reads them before changing behaviour, and the `CLAUDE.md` "read these first" table points at them. A change in
+  behaviour updates them in the same change. **Why:** the owner's corrections were rarely about architecture. They
+  were about intent the code couldn't know.
 - **`docs/PERSONAS.md`**, when the interview included personas (`intake-interview.md`, Optional ·
   Personas).
 - **`docs/adr/ADR-NNNN-*.md`** for any decision that's expensive to reverse — module boundaries,
@@ -223,6 +239,13 @@ A normal build-review-fix loop, with three rules that come straight from what wo
 
 - **A pass that touches a screen ends with the self-review** (`product-ux.md` §13), on that screen and its
   siblings. The owner shouldn't be the one who finds the card you missed.
+- **Read the intent documents before changing how something behaves** (Phase 1). A change that contradicts one is
+  a question for the owner, not a decision for you.
+- **Put a build in the owner's hands early.** Do it as soon as one path works from start to finish, and again
+  after each batch of changes they asked for. Say what changed in their words and what to try. Their remarks come
+  back as a burst, handled as in `testing-and-bugs.md` §4. A self-review finds what you can see; their use finds
+  the rest. An early build can be a debug or internal one. What ships is still Phase 6's release build. The
+  platform skill says how the build reaches their device and how a newer one installs over it.
 
 Keep `CLAUDE.md`, the plan's built/not-built sections, and any schema contract current as you go.
 A doc updated at the end of the session is a doc written from memory.

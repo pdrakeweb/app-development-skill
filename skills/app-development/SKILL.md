@@ -21,14 +21,13 @@ about its own platform, it wins; when it is silent, this skill's rule stands.
 
 ### The reference apps
 
-The examples throughout are drawn from real shipped projects, generalized and renamed. Four recur:
+The examples throughout are drawn from real shipped projects, generalized and renamed. Three recur:
 
 | Name | What it is | Why it's cited |
 |---|---|---|
 | **`vitals-watch`** | Phone + watch health-alert app. All data on device, no account, no telemetry. | Safety-critical invariants, permissions on a watch, release-vs-debug builds, silent-failure discipline |
 | **`field-assistant`** | Offline-capable tablet assistant routing between an on-device model and a cloud API. | The audit/fix loop at scale, LLM hardening, a named safety rule enforced by tests, multi-session integration |
 | **`panel-remote`** | Phone/tablet remote control for networked equipment over a LAN. | Emulator networking limits, ARM-target verification, the rig model, resilience/fault-injection testing |
-| **`ember`** | An app built by several workers at once, integrated and released by one coordinator on a build machine. | The Feature Worker / Release Coordinator pipeline in `parallel-development.md` |
 
 Where a lesson came from somewhere else, it's described rather than named.
 

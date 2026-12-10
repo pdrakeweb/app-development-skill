@@ -170,6 +170,18 @@ Onboarding, questionnaires and setup wizards.
   status cards, a timeline, small charts, tiles instead of checkboxes, icons, more varied spacing.
 - **Hidden content is never rendered.** Draw placeholder shapes. Blurred real text can still be read by a screen
   reader, copied or captured.
+- **Show status and comparison as small graphics, not rows of text.**
+  - **Compare values with bars behind the labels,** scaled to the largest, with the number at the end. A budget
+    screen shows each category that way, not as two columns of figures.
+  - **Show stages as a named timeline.** "Placed, Packed, Shipped, Delivered": finished stages checked, and only
+    the current one labelled.
+  - **Show progress through parts as dots or segments:** filled when done, a dash when skipped, hollow when still
+    to do.
+  - **Open a summary with a stat strip:** two or three large numbers with small labels.
+  - **Colour is never the only signal.** A timeline that runs from red to green also carries a label or an icon.
+  - **Every graphic has a text equivalent** for a screen reader: "Groceries, 40% of spending".
+  - **An empty graphic says it is empty.** Never draw a flat line from no data.
+  - **One graphic per idea.** Skip decoration. A graphic that needs a legend is probably two graphics.
 
 ---
 
@@ -260,7 +272,10 @@ For apps that hold sensitive data. Number the invariants and check each by name 
 - **"What's new" appears once per release,** in user terms. A fresh install skips it.
 - **Recovery is explained before it is needed,** in short statements: what comes back, what happens if one device is
   lost, or both, or the key.
-- **Restoring adds what is missing and never removes.**
+- **Restoring adds what is missing and never removes.** Starting something new over a restored file leaves the
+  old file alone.
+- **Automatic cloud backup is a decision, not a default.** Say what it carries, whether it is on, and what the
+  person needs to restore. For sensitive data, leave it off until they choose it, and seal what it carries.
 - **Archive rather than delete.** Finished things stay, greyed, and can be reopened.
 - **Erasing one device leaves the other person's copy alone,** and says so.
 
@@ -338,3 +353,6 @@ is a defect.
 
 **Never claim a check you couldn't make.** "Passed on an emulator; please try it on your phone" is a complete
 answer. "Works on the phone" is not, unless it ran on one.
+
+**Then let the owner use it.** Put a build on their device early and after each batch of changes
+(`lifecycle.md`, Phase 3). The self-review finds what you can see. Their use finds the rest.
