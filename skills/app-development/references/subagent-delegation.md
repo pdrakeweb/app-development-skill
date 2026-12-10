@@ -3,6 +3,7 @@
 **Contents:** [Choosing a surface](#choosing-a-surface-before-choosing-a-subagent) ·
 [A — Research delegation](#pattern-a--research-delegation) ·
 [B — Scoped parallel fix agents](#pattern-b--scoped-parallel-fix-agents) ·
+[A brief has to stand alone](#a-brief-for-another-agent-has-to-stand-alone) ·
 [C — Parallel sessions](#pattern-c--parallel-sessions-on-feature-branches-and-the-integration-pass) ·
 [When to use which](#when-to-use-which)
 
@@ -119,6 +120,21 @@ Reproduce each finding with a failing test before fixing it.
 only the code and the invariants found twelve problems the simulation could not have produced
 (two engines on one store, a restore from backup, a truncated upload, one bad object blocking
 everything). Add to the brief: "list the scenarios the tests cannot generate".
+
+## A brief for another agent has to stand alone
+
+Applies to every brief above, and to a prompt you write for another session, another repository or another tool.
+The reader may not have this repository, these files, this machine or this conversation.
+
+- **Put the examples in the brief.** "Like the card on the Settings screen" means nothing to a reader who can't open
+  it. Paste the card, or describe it in a line.
+- **State the constraints and the finish line.** What it must not touch, which rules hold, and what "done" looks
+  like: the command that passes, or the file that exists.
+- **Say where the answer goes.** A path, a branch or a reply.
+- **Keep it safe for where it is going.** If the receiving repository is public, leave out project, people, machine
+  and path names, and rewrite examples from the real project into neutral ones.
+- **Test it:** would a capable stranger, given only this text, do the right thing? If the answer depends on something
+  you didn't write down, add it.
 
 ## Pattern C — Parallel sessions on feature branches, and the integration pass
 

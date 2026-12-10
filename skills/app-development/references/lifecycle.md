@@ -246,6 +246,12 @@ A normal build-review-fix loop, with three rules that come straight from what wo
   back as a burst, handled as in `testing-and-bugs.md` §4. A self-review finds what you can see; their use finds
   the rest. An early build can be a debug or internal one. What ships is still Phase 6's release build. The
   platform skill says how the build reaches their device and how a newer one installs over it.
+- **Stop when told, and say when it compiles.** "Stop testing and commit" means commit what exists and report what
+  was not tested. "Tell me as soon as it compiles" means send a message the moment the build passes, before the
+  tests run, so the owner can start looking. Batch wording-only changes into one build, and don't rebuild for each.
+- **Merge on the owner's terms.** Ask how they want work merged and pushed, write it in `CLAUDE.md`, and follow it.
+  One pattern that worked: commit as you go, one change per branch, merge to the main branch only once tested, then
+  push. A private remote is fine.
 
 Keep `CLAUDE.md`, the plan's built/not-built sections, and any schema contract current as you go.
 A doc updated at the end of the session is a doc written from memory.
