@@ -495,7 +495,7 @@ don't tell the owner what was done.
   workers write whole sentences.
 
 **The local copy is the live one.** On every poll the watcher writes `board-data.js`
-(`window.__BOARD__ = ...`) beside a git-ignored copy of the page, with a desktop shortcut to it.
+(`window.__BOARD__ = ...`) beside a git-ignored copy of the page.
 
 - **The page loads that script again every 15 seconds** and redraws in place, keeping scroll position
   and opened details. Use a script tag: browsers block `fetch()` of local files.
@@ -515,6 +515,19 @@ don't tell the owner what was done.
   watcher looks like a quiet one.
 - **Refresh it every 30 seconds during a run** (§6). **Why:** a watcher that waits for the run leaves
   the board frozen for the whole integration.
+
+**The owner must be able to find it without asking an agent.** **Why:** the live address, with its random
+key, was written down only in scripts and state files, and the one shortcut opened a frozen copy. The
+owner kept losing it.
+
+- **A shortcut in the repository root,** to the served address, not the file. The watcher checks it at
+  every start and rewrites it if the key or port changed, and does the same for a desktop one.
+  Git-ignore it: it holds the key.
+- **A short README section:** what to open, what to do if it doesn't work, and the command that starts
+  the watcher. Never the key.
+- **The address in the watcher's own log** at every start. That log is git-ignored too.
+- **Judge by the page, not the shortcut.** The shortcut stays behind when the watcher stops. If the
+  page doesn't load, the watcher isn't running.
 
 **It forecasts releases:** "Next release: v1.4.2, about 11:41, with 2 changes", and on every card the
 version it is expected in, beside its state ("held to share a release", "waiting for this run",
@@ -555,6 +568,9 @@ claude remote-control --spawn worktree --no-create-session-in-dir --permission-m
 - **Capacity caps concurrent workers.** Each runs its own build tooling, and its daemons; size it to
   the machine's memory, not its cores.
 - Wrap it in a launcher that restarts it after a network drop, with a back-off.
+- **Check it from outside as well.** A launcher can't report its own death (§13). Have something that is
+  already running, such as the watcher, check on every poll that the server is alive, log when it goes,
+  and tell the owner. (Not yet built in the reference implementation.)
 - **Stop it with Ctrl+C, never a kill** (§13).
 
 ---
@@ -597,15 +613,19 @@ and docs in under a minute, for no tokens.
 ### Change the pipeline while it's live
 
 The watcher runs from the same checkout it integrates in, so an edit there can stop the queue (§13).
+**An edit to the watcher's own script does nothing until it restarts:** it keeps running the version it
+started with.
 
 1. **Prepare and rehearse on copies,** outside the checkout.
-2. **Stop the watcher only while it is idle** (§6).
+2. **Stop the watcher only while it is idle:** take the integration lock first (§6).
 3. **Require a clean checkout, level with `origin/main`.**
-4. **Three-way merge the edits into what is there now,** and stop on a conflict. **Why:** a release may
-   have changed those files since the copies were taken, and copying over them would undo it.
+4. **Three-way merge the edits into what is there now** (`git merge-file`), and stop on a conflict.
+   **Why:** a release may have changed those files since the copies were taken, and copying over them
+   would undo it.
 5. Parse every script and run the tests.
 6. Commit by explicit path, and push.
-7. **Restart the watcher in a `finally`,** so a failed step can't leave it stopped. Then read its log.
+7. **Restart the watcher in a `finally`,** so a failed step can't leave it stopped. Read its log once it
+   has had time for a full poll (about 80 seconds, with a 60-second poll).
 
 **In `ember`:** `CLAUDE.md` ("Your role: check this first"), `.claude/commands/integrate.md`,
 `.claude/watch-releases.ps1`, `.claude/start-remote-server.ps1`, `.claude/stop-services.ps1`,
@@ -684,6 +704,10 @@ Every one of these happened while building the reference implementation.
   (`DELETE /v1/environments/bridge/<id>`).
 - **Stop it with Ctrl+C.** On Windows, deliver it by attaching to its console from a helper process
   (`AttachConsole`, `GenerateConsoleCtrlEvent`); a second Ctrl+C if the first only asks to confirm.
+- **The server can die with nothing in its log.** Once, the launcher went too, so no exit was logged and
+  nothing restarted it. The scheduled task said "Ready", which means it is not running. Sessions the
+  owner started from the phone sat offline, and a restart didn't bring them back: start those again. The
+  cause isn't known.
 - **Find a stale environment by elimination.** Desktop-app sessions report their own; the stale one
   is what remains. Never guess: deleting the wrong one cuts off live sessions.
 
