@@ -44,6 +44,25 @@ Check 'failed batch: the asap one first' (D @((Q a 'normal' 0 $true $true), (Q b
 Check 'even an asap arrival due in 12 does not hold two branches' (D @((Q a), (Q b)) @((W x 12 'asap'))) 'go a,b'
 Check 'an asap arrival due in 8 holds three branches' (D @((Q a), (Q b), (Q c)) @((W x 8 'asap'))) 'wait x'
 
+# The settle time is off unless asked for: the checks above run without it.
+function S($q, $in = @(), $now = $false) { Show (Get-ReleaseDecision $q $in 10 $now 2 6) }
+Check 'settle: a new branch waits' (S @((Q a 'normal' 1))) 'wait a'
+Check 'settle: then goes' (S @((Q a 'normal' 6))) 'go a'
+Check 'settle: the wait is what is left' (Get-ReleaseDecision @((Q a 'normal' 4)) @() 10 $false 2 6).WaitMinutes 2
+Check 'settle: counted from the newest branch' (S @((Q a 'normal' 20), (Q b 'normal' 2))) 'wait a,b'
+Check 'settle: twice as long if all can wait' (S @((Q a 'can-wait' 8))) 'wait a'
+Check 'settle: can-wait then goes' (S @((Q a 'can-wait' 12))) 'go a'
+Check 'settle: a normal branch sets the pace' (S @((Q a 'can-wait' 8), (Q b 'normal' 7))) 'go a,b'
+Check 'settle: work too far off does not end it' (S @((Q a 'normal' 1)) @((W x 60))) 'wait a'
+Check 'settle: a hold for registered work comes first' (S @((Q a 'normal' 1)) @((W x 5))) 'wait x'
+Check 'settle: asap never waits' (S @((Q a 'asap'))) 'go a'
+Check 'settle: release now never waits' (S @((Q a)) @() $true) 'go a'
+Check 'settle: a solo retry never waits' (S @((Q a 'normal' 0 $true $true))) 'go a'
+Check 'settle: docs alone never wait' (S @((Q d 'normal' 0 $false))) 'go d'
+Check 'settle: docs go while the release settles' (S @((Q a 'normal' 1), (Q d 'normal' 1 $false))) 'go d'
+Check 'settle: never past the cap' (S @((Q a 'normal' 38), (Q b 'normal' 0))) 'go a,b'
+Check 'settle: the forecast counts it' ((@(Get-ReleaseForecast @((Q a)) @() 10 $false $null 0 2 6) | ForEach-Object { "$($_.Branches -join '+')@$($_.Ready)" }) -join ' ') 'a@16'
+
 Check 'why: held long enough' (Get-ReleaseDecision @((Q a 'normal' 38)) @((W x 5)) 10).Why 'a queued branch has been held long enough'
 Check 'why: too far off' (Get-ReleaseDecision @((Q a)) @((W x 78)) 10).Why 'the next work is too far off to be worth the delay'
 

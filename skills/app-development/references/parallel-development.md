@@ -69,9 +69,10 @@ than they can keep track of.
 | Queueing a tagged commit, then a fresh branch (§3) | Two real releases. In one, the worker's session was already open on its next branch |
 | Moving older release files aside (§8) | Two real releases |
 | Learned run estimates (§7) | Tests, a replay of 17 recorded releases, and **one real release:** forecast at 11.5 minutes before it started, it took 10.9 |
-| Release levels (§4) | Tests, a replay of 34 past releases, and four real ones: two minor, two point. **No major yet, and no batch has failed after its version bump** |
-| Longer holds (§7) | Tests. **No real hold has gone past the old limits yet:** the only one since lasted 2 minutes |
-| Building the release once, and smoke-testing that build (§5) | Four real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
+| Release levels (§4) | Tests, a replay of 34 past releases, and eight real ones: two minor, six point. **No major yet, and no batch has failed after its version bump** |
+| Longer holds (§7) | Tests, and **one real hold past the old limits, which didn't pay:** three finished branches waited 16 minutes for work that didn't arrive in time |
+| The settle time (§7) | Tests, and a replay of two days of arrivals. **No release has waited for it yet** |
+| Building the release once, and smoke-testing that build (§5) | Eight real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
 | The scripted full journey on minor and major releases (§4) | The call to it is in the runbook. **The script isn't written yet,** so both minor releases went out with the journey reported as owed by hand |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). **Not yet proven in production** |
 
@@ -435,9 +436,40 @@ can-wait 0.25. With C = 10, one arrival, and everything normal:
 - **Nothing is held for work nobody registered, so have workers register early.** That was the reason to
   go in 18 of those 33 decisions, more than any other. Some of the 18 were one worker queueing change after
   change, with nothing to share; no rule helps there.
+- **Each new estimate can start another hold.** The first hold past the old limits was two in a row, for two
+  different pieces of work, and neither arrived in time. The longer the holds, the more a wrong estimate costs.
 - **`asap` goes at once,** with nothing that isn't also `asap`, so no ordinary branch can fail it.
 - **Changes that don't reach the app never wait.** They have no release to share.
 - **A running integration is never interrupted,** even for `asap`.
+
+### Let the queue settle before starting
+
+**Estimates miss the quick follow-up.** A worker that has just queued often queues a small fix minutes later,
+long before its estimate says. A branch that arrives during a run can't join it, so it costs a whole second
+release. The only place to catch it is before the run starts.
+
+**With nothing registered worth holding for, wait until the newest queued branch has been queued a few
+minutes.** In the script that is `$Settle`, 0 (off) by default. The reference implementation uses 6.
+
+- **Each arrival restarts the count,** and the caps still bound the total. If everything queued can wait, it is
+  twice as long.
+- **These skip it:** `asap`, "release now", a branch being retried alone, and changes that don't reach the app.
+- **Every release pays for it, so count first.** From the watcher's log, how many runs had a branch arrive, and
+  how many minutes in? In one day of the reference implementation it was 5 of 16 runs: four at 3 to 6 minutes,
+  and one at 11, which no short wait would catch.
+- **Then replay the logged arrivals with several lengths,** and take the shortest that gets most of the gain:
+
+| Settle time | Releases for the same 49 branches | Average time from queued to released |
+|---|---|---|
+| None | 39 | 13.4 minutes |
+| 4 minutes | 33 | 16.4 |
+| **6** | **29** | **18.6** |
+| 8 | 29 | 20.6 |
+| 10 | 26 | 23.5 |
+
+That replay covers two days and leaves out holds for registered work, so the real saving will be smaller. At 6
+minutes each release saved costs about 25 minutes of waiting, spread over all the branches. That is slightly
+more than the 2C the hold rule allows, so it is worth it only if tokens matter more to you than speed.
 
 ### Measure the pipeline before tuning it
 
@@ -455,17 +487,17 @@ The tests themselves cost no tokens. The coordinator's session does.
 
 **Then measure the change, with only the runs that used it.** After the second build was removed:
 
-| Median minutes | Before (34 releases) | After (4 releases) |
+| Median minutes | Before (34 releases) | After (8 releases) |
 |---|---|---|
 | Tests and validators | 2.5 | 3.5 |
 | Signing-key check | none | 0.4 |
-| Builds | 3.0 | 3.1 |
-| Smoke test | 1.2 | 1.3 |
+| Builds | 3.0 | 3.0 |
+| Smoke test | 1.2 | 1.4 |
 | Second release build | 3.2 | none |
-| **Whole release** | **10.8** | **9.4** |
+| **Whole release** | **10.8** | **9.3** |
 
 - **Less than half of the 3.2 minutes showed up in the total.** The new key check took some of it, and the
-  tests ran slower, for a reason nobody has found yet. Four releases are too few to settle it.
+  tests ran slower, for a reason nobody has found yet. Eight releases are still a small sample.
 - **Tell the runs apart by their steps, not by date or version.** **Why:** the first summary took the last
   12 releases, 8 of them from before the change, and concluded that nothing had got faster.
 
