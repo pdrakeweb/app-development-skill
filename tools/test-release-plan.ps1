@@ -24,10 +24,12 @@ Check 'asap goes at once, alone' (D @((Q a), (Q b 'asap')) @((W x 2))) 'go b'
 Check 'release now takes everything' (D @((Q a), (Q b)) @((W x 2)) $true) 'go a,b'
 Check 'held to the cap: go' (D @((Q a 'normal' 38)) @((W x 5))) 'go a'
 Check 'can-wait cap also ends' (D @((Q a 'can-wait' 118)) @((W x 5))) 'go a'
-Check 'held 18 minutes is inside the cap: wait' (D @((Q a 'normal' 18)) @((W x 5))) 'wait x'
+Check 'held 8 minutes is inside the cap: wait' (D @((Q a 'normal' 8)) @((W x 5))) 'wait x'
+Check 'held 11 minutes, work due in 5: the cap ends the chain' (D @((Q a 'normal' 11)) @((W x 5))) 'go a'
 Check 'can-wait held an hour is inside its cap: wait' (D @((Q a 'can-wait' 58)) @((W x 5))) 'wait x'
-# The arithmetic limits one hold before the cap does: under 2 cycles, or under 8 for can-wait.
-Check 'one hold: 19 minutes at normal' (D @((Q a)) @((W x 19))) 'wait x'
+# At normal the cap limits one hold (1.5 cycles); for can-wait the arithmetic does (under 8 cycles).
+Check 'one hold: 14 minutes at normal' (D @((Q a)) @((W x 14))) 'wait x'
+Check 'one hold: not 16 at normal' (D @((Q a)) @((W x 16))) 'go a'
 Check 'one hold: never 2 cycles at normal' (D @((Q a)) @((W x 20), (W y 20), (W z 20))) 'go a'
 Check 'one hold: 79 minutes at can-wait' (D @((Q a 'can-wait')) @((W x 79))) 'wait x'
 Check 'one hold: never 8 cycles at can-wait' (D @((Q a 'can-wait')) @((W x 80), (W y 80), (W z 80))) 'go a'
@@ -43,6 +45,25 @@ Check 'failed batch: one at a time' (D @((Q a 'normal' 0 $true $true), (Q b 'nor
 Check 'failed batch: the asap one first' (D @((Q a 'normal' 0 $true $true), (Q b 'asap' 0 $true $true)) @()) 'go b'
 Check 'even an asap arrival due in 12 does not hold two branches' (D @((Q a), (Q b)) @((W x 12 'asap'))) 'go a,b'
 Check 'an asap arrival due in 8 holds three branches' (D @((Q a), (Q b), (Q c)) @((W x 8 'asap'))) 'wait x'
+
+# The settle time is off unless asked for: the checks above run without it.
+function S($q, $in = @(), $now = $false) { Show (Get-ReleaseDecision $q $in 10 $now 2 6) }
+Check 'settle: a new branch waits' (S @((Q a 'normal' 1))) 'wait a'
+Check 'settle: then goes' (S @((Q a 'normal' 6))) 'go a'
+Check 'settle: the wait is what is left' (Get-ReleaseDecision @((Q a 'normal' 4)) @() 10 $false 2 6).WaitMinutes 2
+Check 'settle: counted from the newest branch' (S @((Q a 'normal' 9), (Q b 'normal' 2))) 'wait a,b'
+Check 'settle: twice as long if all can wait' (S @((Q a 'can-wait' 8))) 'wait a'
+Check 'settle: can-wait then goes' (S @((Q a 'can-wait' 12))) 'go a'
+Check 'settle: a normal branch sets the pace' (S @((Q a 'can-wait' 8), (Q b 'normal' 7))) 'go a,b'
+Check 'settle: work too far off does not end it' (S @((Q a 'normal' 1)) @((W x 60))) 'wait a'
+Check 'settle: a hold for registered work comes first' (S @((Q a 'normal' 1)) @((W x 5))) 'wait x'
+Check 'settle: asap never waits' (S @((Q a 'asap'))) 'go a'
+Check 'settle: release now never waits' (S @((Q a)) @() $true) 'go a'
+Check 'settle: a solo retry never waits' (S @((Q a 'normal' 0 $true $true))) 'go a'
+Check 'settle: docs alone never wait' (S @((Q d 'normal' 0 $false))) 'go d'
+Check 'settle: docs go while the release settles' (S @((Q a 'normal' 1), (Q d 'normal' 1 $false))) 'go d'
+Check 'settle: never past the cap' (S @((Q a 'normal' 38), (Q b 'normal' 0))) 'go a,b'
+Check 'settle: the forecast counts it' ((@(Get-ReleaseForecast @((Q a)) @() 10 $false $null 0 2 6) | ForEach-Object { "$($_.Branches -join '+')@$($_.Ready)" }) -join ' ') 'a@16'
 
 Check 'why: held long enough' (Get-ReleaseDecision @((Q a 'normal' 38)) @((W x 5)) 10).Why 'a queued branch has been held long enough'
 Check 'why: too far off' (Get-ReleaseDecision @((Q a)) @((W x 78)) 10).Why 'the next work is too far off to be worth the delay'
