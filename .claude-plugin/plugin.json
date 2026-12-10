@@ -1,6 +1,6 @@
 {
   "name": "app-development",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "The platform-neutral process for building an app with Claude Code: a calibrated intake interview, a spec, a plan approved before any code, parallel Feature Workers feeding one Release Coordinator, an adversarial audit, agent-executable tests, and a release. Platform skills (such as android-app-development) build on it.",
   "author": {
     "name": "pdrakeweb"
