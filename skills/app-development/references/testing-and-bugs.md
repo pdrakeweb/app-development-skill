@@ -229,7 +229,8 @@ The corresponding fix instruction, once given, is typically just: *"Implement yo
 2. Answer the questions first. "What does this mean?" wants an explanation, not a change.
 3. Widen each remark to its class (`product-ux.md` §1).
 4. For a judgement call, offer options and recommend one.
-5. Record what was decided in `docs/DECISIONS.md`, with the person's own words.
+5. Record what was decided in `docs/DECISIONS.md`, with the person's own words: one table per round, what they
+   asked beside what was decided. Treat it as the contract. A decision changes only when the owner says so.
 6. Report against the numbers: changed, left and why, and what they should try on their device.
 
 ## 5. UI/adaptive-layout review (screenshot-driven)

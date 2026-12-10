@@ -124,7 +124,13 @@ Onboarding, questionnaires and setup wizards.
 - **Order by effort and sensitivity:** common and easy first, sensitive or tedious last. A health form asks name
   and height before medication. Propose the order, then let the owner correct it.
 - **A pick-N question counts** ("3 of 5"), and one tap too many explains itself instead of doing nothing.
-- **"Select all" doesn't look like one more option.**
+- **A cloud of chips or words is framed, and sized.** Aim for 30 to 50. Offer "type your own".
+  - **"Select all" doesn't look like one more option.** Put it on the edge of the frame, as a tab with a checkbox.
+  - **No word repeats across questions,** and no question has only two words.
+  - **Pick one pattern per question,** a cloud or checkboxes, and never switch between them.
+- **Merge pages that ask the same thing twice.** Two views of one item ("I like it", "I'd try it") go on one page as
+  two labelled groups. When a question repeats for each section, its title is the question ("How adventurous?"), not
+  the section name, which is already shown above it.
 - **A long list filled from nothing needs its own short wizard,** and a way to redo one category later.
 - **Finishing goes straight home** with a brief message. No "You're done" page unless it has a job.
 - **Every answer can be changed later from one place.** A test checks that no question is missing from it.
@@ -139,11 +145,13 @@ Onboarding, questionnaires and setup wizards.
 - **Tapping a card opens it.** No "Open" link beside its title.
 - **A link to a category lands in that category,** not on the general page.
 - **Previews show what matters first,** favourites for example, in a stable order.
+  - **A preview that scrolls does so in place,** is sized to exactly N rows, and shows a scroll track only when
+    there is more. The track is how people know it scrolls.
 - **Long lists become tabs or groups.** An "add" field sits inside the group it adds to.
 - **Summaries show counts; the list is one tap away.**
 - **Edit in place.** Tap the date to change the date. Don't reopen a wizard for one value.
 - **Hide what doesn't apply.** A picker goes once the choice is agreed; a sync icon shows only when someone must
-  act.
+  act; a "finding your location…" block goes once there is a location.
 - **Siblings have the same entry points** (§1). If a page counts something, there is a way to add one.
 - **The top bar says where you are:** the item, then the part of it.
 
@@ -194,7 +202,8 @@ Onboarding, questionnaires and setup wizards.
   back, and show the new time. Never sit at 99%.
 - **Background work stays quiet.** Only something the person started shows a spinner.
 - **A banner means someone must act.** It carries the button that does it. "Last synced" is not a banner.
-- **Success gets a brief message, not a pop-up to dismiss.**
+- **Success gets a brief message, not a pop-up to dismiss.** Once you have removed a pop-up, pin it with a guard test
+  so it can't come back.
 - **A failure says what happened and what to do next.** Never show a raw exception.
 - **No control does nothing.** A disabled one says why.
 - **A checkmark means done and verified.** Write down what turns it off again, and whether it expires.
@@ -237,7 +246,12 @@ For any app where two people's devices must agree. A first pass almost always un
 - **Roles are separate and visible.** Whoever creates a shared trip need not be the one who books it. Show both
   on the card.
 - **Offer a path that doesn't depend on one vendor's cloud,** such as a shared folder or an encrypted file sent by
-  message. Recognise an incoming file without an "import" step.
+  message. Recognise an incoming file without an "import" step, and send the sender a receipt.
+- **Group the options as Local and Remote.** Each option has a checkmark once it is set up, and the whole block folds
+  away with a check while one of them works. The remote one can be turned off completely.
+- **If you run a relay, protect the owner's bill by design.** Stay on a free tier with no billing account, meter reads
+  and writes per day inside the app, pull only what is new, and never list the whole log. If two other paths already
+  cover the need, drop the relay.
 - **Answer "is this safe?" in one line,** beside the option.
 - **Pairing is checked on both devices,** for example both screens show the same short number and each person
   taps Match. Offer a way that needs no camera.
@@ -259,6 +273,8 @@ For apps that hold sensitive data. Number the invariants and check each by name 
 - **Ask for the least data, at the moment it is needed,** and keep only what is used: the age band, not the
   birth date.
 - **Be honest about limits,** on screen and in the docs. Say what is only a promise, and what can't be recovered.
+- **Keep secrets out of everything.** Keys live in the platform's secure store. A key two people share travels
+  sealed. Files that hold secrets are git-ignored, and nothing secret is logged.
 - **Each invariant has a named test.** "The note text is never in the view tree while the app is locked."
 
 ---
@@ -290,8 +306,15 @@ For apps that hold sensitive data. Number the invariants and check each by name 
 - **Say who a page is for** ("Staff copy", "Customer copy") in the same corner of every page, not in its title.
 - **Keep preparation apart from instructions.** A recipe lists shopping and prep first and the method after: one
   is read before, the other during.
+- **Hand-offs and secrets appear where they are needed,** not on a planning page or an order list that someone else
+  reads earlier.
 - **Open a finished file in the system viewer.** Don't start with the print dialog.
+- **Printing has three modes:** all pages (the default), the page you are on, or off.
 - **Assume the printer is shared.** A private document, such as a medical summary, starts with a neutral cover.
+- **Copy and Share are the person's own export.** Share through the system share sheet, and say that it leaves the
+  app. Mark copied text as sensitive where the platform allows it.
+- **A reminder follows the privacy rules too.** Neutral wording, nothing sent without an explicit share, and a plain
+  reason when there are none ("Set a date to get reminders").
 - **Show a real sample, before and after, before a style change goes everywhere.**
 
 ---

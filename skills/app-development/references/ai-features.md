@@ -102,6 +102,9 @@ Go down the list only as far as the question needs:
 3. **One real run on the cheapest tier,** capped, for a question only the model can answer.
 
 - **Never spend the owner's credit unasked,** and never use the top tier for a test.
+- **Keep the real key off test devices.** A proxy on the development machine holds it and forwards the request, so
+  the app talks to the proxy and no key is ever typed into a device. The same proxy can count requests and replay
+  saved replies.
 - **A saved reply proves the plumbing, not the writing.** Say which one was tested (`testing-and-bugs.md`, section
   3c).
 - **Compare a real result with the hand-made one,** side by side. Each improvement can quietly lose something the
