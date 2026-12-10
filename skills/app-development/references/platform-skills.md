@@ -43,6 +43,7 @@ Everything the general text points at with "the platform skill supplies…":
 | **Signing, store and distribution rules** | `releasing.md` |
 | **Permission, storage and sync doctrine** for the platform's model | spec data-and-permissions section |
 | **Design-system specifics**: the token vocabulary, theme generation, contrast tooling | `design-phase.md` |
+| **UX specifics**: navigation components, brief messages, work that outlives the screen, permission timing, lock and privacy events | `product-ux.md` |
 | **Output filters**: a way to cut the toolchain's output to failures and a summary | `context-economy.md` |
 | **What the coordinator owns on a build machine**: the device or emulator, the build lock, the release build | `parallel-development.md` |
 

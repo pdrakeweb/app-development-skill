@@ -120,7 +120,19 @@ which artifact wins when the mockup and the spec text disagree** — unresolved,
 resurfaces as "the app doesn't match the design" once there is code to compare against. Record it in the spec, and open an ADR if the
 choice constrains the architecture (a kiosk layout, a locked orientation, a custom control surface).
 
-Then update `DESIGN_TOKENS.md` from the winner. Mockups are throwaway; the token file is not.
+Then update `DESIGN_TOKENS.md` from the winner. Once it is recorded there and the screens are built, the
+mockups are history; the token file is not.
+
+### The design of record is an acceptance test
+
+**Until a screen is built, its approved mockup says what "done" looks like.** Put a screenshot beside the
+mockup, screen by screen, before calling it finished. **Why:** a build can use the chosen palette and still get
+the hierarchy wrong: small titles and dense text where the mockup had large headings and white space.
+
+- **Compare hierarchy first,** then spacing, then colour. A build often gets the palette right and the sizes wrong.
+- **Study supplied inspiration for layout and flow,** not only colour.
+- **List the screens the mockups don't cover,** and say which approved one each follows.
+- `product-ux.md` has the rules between a token and a screen, and the self-review to run.
 
 ---
 
