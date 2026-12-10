@@ -6,7 +6,7 @@ Most apps in this skill's scope should keep the ordinary flow: one session at a 
 integration pass in `subagent-delegation.md` (Pattern C). A single session working on `main` needs
 none of this.
 
-**Reference implementation:** the `ember` app (an Android app) runs this pattern on a Windows build
+**Reference implementation:** an Android app runs this pattern on a Windows build
 machine. Its pieces are named in §12. Its scripts are PowerShell and its process handling is
 Windows-only; it hasn't been run on macOS or Linux. The parts of it that depend on the platform (test
 tasks, emulator, build and package tooling) are in the platform skill's overlay of this file; this
@@ -627,7 +627,7 @@ started with.
 7. **Restart the watcher in a `finally`,** so a failed step can't leave it stopped. Read its log once it
    has had time for a full poll (about 80 seconds, with a 60-second poll).
 
-**In `ember`:** `CLAUDE.md` ("Your role: check this first"), `.claude/commands/integrate.md`,
+**In the reference implementation:** `CLAUDE.md` ("Your role: check this first"), `.claude/commands/integrate.md`,
 `.claude/watch-releases.ps1`, `.claude/start-remote-server.ps1`, `.claude/stop-services.ps1`,
 `.claude/install-autostart.ps1`, `.claude/board/index.html`, `.worktreeinclude`, `.gitignore`, and in
 `.claude/scripts/`: `integration-suite.ps1`, `bump-version.ps1`, `remove-worktree.ps1`, `work.ps1`,

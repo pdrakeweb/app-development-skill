@@ -20,6 +20,8 @@ broke that way once.
 | `references/user-calibration.md` | Establishing the person's experience level, then tuning vocabulary, explanation depth and how much to decide for them; building a persona; ELI5 explanations; council-backed recommendations; explain, propose, act |
 | `references/intake-interview.md` | How to run the interview, the calibration question, the platform-neutral questions, generated follow-ups, an optional persona interview |
 | `references/design-phase.md` | Design tokens, mockups and the converge-on-one loop, contrast as a unit test, the three-seat council design review |
+| `references/product-ux.md` | What a first pass gets wrong: wording, guided flows, navigation, hierarchy, waiting and failure, settings, two devices, visible privacy, and treating each remark as a class; with a 20-line self-review |
+| `references/ai-features.md` | Apps that generate content: who pays, the voice, the output contract, variety, what leaves the device, testing without spending much |
 | `references/lifecycle.md` | The phases (0 through 7, with a 1b), each with an artifact and an exit gate, and a path for building a library |
 | `references/testing-and-bugs.md` | The adversarial audit prompt, scoped parallel fix agents, test-plan discipline, bug-report triage, verifying the artifact rather than the exit code |
 | `references/subagent-delegation.md` | Surface selection, research delegation, scoped fix agents, an invariant-anchored review brief, parallel-session integration |
