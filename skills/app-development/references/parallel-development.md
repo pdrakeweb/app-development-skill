@@ -69,9 +69,10 @@ than they can keep track of.
 | Queueing a tagged commit, then a fresh branch (§3) | Two real releases. In one, the worker's session was already open on its next branch |
 | Moving older release files aside (§8) | Two real releases |
 | Learned run estimates (§7) | Tests, a replay of 17 recorded releases, and **one real release:** forecast at 11.5 minutes before it started, it took 10.9 |
-| Release levels (§4), and longer holds (§7) | Tests, and for the levels a replay of 34 past releases. **No release has used either yet** |
-| Building the release once, and smoke-testing that build (§5) | One trial run of the suite. **No release has used it yet** |
-| The scripted full journey on minor and major releases (§4) | The call to it is in the runbook. **The script isn't written yet** |
+| Release levels (§4) | Tests, a replay of 34 past releases, and four real ones: two minor, two point. **No major yet, and no batch has failed after its version bump** |
+| Longer holds (§7) | Tests. **No real hold has gone past the old limits yet:** the only one since lasted 2 minutes |
+| Building the release once, and smoke-testing that build (§5) | Four real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
+| The scripted full journey on minor and major releases (§4) | The call to it is in the runbook. **The script isn't written yet,** so both minor releases went out with the journey reported as owed by hand |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). **Not yet proven in production** |
 
 ---
@@ -446,6 +447,22 @@ reference implementation:
 | Releases with one branch | 27 of 34 | Read why the watcher didn't hold. Mostly, no other work was registered |
 
 The tests themselves cost no tokens. The coordinator's session does.
+
+**Then measure the change, with only the runs that used it.** After the second build was removed:
+
+| Median minutes | Before (34 releases) | After (4 releases) |
+|---|---|---|
+| Tests and validators | 2.5 | 3.5 |
+| Signing-key check | none | 0.4 |
+| Builds | 3.0 | 3.1 |
+| Smoke test | 1.2 | 1.3 |
+| Second release build | 3.2 | none |
+| **Whole release** | **10.8** | **9.4** |
+
+- **Less than half of the 3.2 minutes showed up in the total.** The new key check took some of it, and the
+  tests ran slower, for a reason nobody has found yet. Four releases are too few to settle it.
+- **Tell the runs apart by their steps, not by date or version.** **Why:** the first summary took the last
+  12 releases, 8 of them from before the change, and concluded that nothing had got faster.
 
 ### Run times are learned, and corrected during the run
 
