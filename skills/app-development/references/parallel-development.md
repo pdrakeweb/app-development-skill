@@ -51,7 +51,7 @@ file is the pattern.
 |---|---|
 | Tokens on every headless run | Each integration, and each automatic fix, is a full session nobody is watching. Each message and upload is a short one |
 | A dirty-tree hazard | The coordinator shares the root checkout with interactive sessions (§13) |
-| Releases are candidates only | The pipeline covers unit tests, builds and one launch on a test device. A person still owes the rest (§4) |
+| Releases are candidates only | The pipeline covers unit tests, builds and one launch on a test device, plus a scripted journey on bigger releases once you have written one. A person still owes the rest (§4) |
 | Setup and upkeep | Scheduled tasks, a token, a lock, a queue; each has a trap in §13 |
 
 **Build it in layers.** §2 to §6 are the pipeline. Add §7 when finished branches queue behind each
@@ -69,6 +69,9 @@ than they can keep track of.
 | Queueing a tagged commit, then a fresh branch (§3) | Two real releases. In one, the worker's session was already open on its next branch |
 | Moving older release files aside (§8) | Two real releases |
 | Learned run estimates (§7) | Tests, a replay of 17 recorded releases, and **one real release:** forecast at 11.5 minutes before it started, it took 10.9 |
+| Release levels (§4) | Tests, and a replay of 34 past releases. **No release has used them yet** |
+| Building the release once, and smoke-testing that build (§5) | One trial run of the suite. **No release has used it yet** |
+| The scripted full journey on minor and major releases (§4) | The call to it is in the runbook. **The script isn't written yet** |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). **Not yet proven in production** |
 
 ---
@@ -91,7 +94,7 @@ coordinator takes exactly those commits.
 ```text
 worker:      register -> build -> rebase on main -> fast tests -> queue this commit -> fresh branch, next change
 watcher:     poll ready/* -> preconditions -> go or hold -> lock -> claude -p "/integrate <branch>@<sha> ..."
-coordinator: merge all -> change-aware checks once -> one release   (or undo, report, dequeue)
+coordinator: merge all -> level and local version bump -> checks once, on the real release build -> push, tag   (or undo, report, dequeue)
 watcher:     tell each worker its outcome -> start a fixer if nobody owns a failure
 ```
 
@@ -108,8 +111,9 @@ These go in `CLAUDE.md`, in the role section. Workers read them from committed `
 - **Keep edits to shared files minimal:** the dependency and version manifest, the root and app build
   files, settings, shared build properties, the app manifest. Touch one only when the feature can't
   work without it, with the smallest edit.
-- **Never touch the version.** The coordinator bumps it on every release; two workers bumping it is
-  a guaranteed conflict.
+- **Never touch the version, or choose the release level** (§4). The coordinator bumps it on every
+  release; two workers bumping it is a guaranteed conflict. A worker only records a level the owner
+  named.
 - **Say so in the commit message** when the branch adds a database version or anything else that
   collides by design. The coordinator needs to know before it merges.
 - **When the feature is done and the tests pass:**
@@ -183,11 +187,20 @@ batch be undone without a trace. (A branch that fails alone is the exception: st
 
 **Then, once for the batch:**
 
-4. **Run the change-aware suite** (§5) over the whole range. Its exit code decides the path.
+4. **Plan, bump, then test what you will ship:**
+   - **Ask the suite for its plan only** (§5): does the batch reach the app? If not (docs, tooling, the
+     pipeline itself), run its checks with no bump, no tag and no release build.
+   - **If it does, choose the level with a script** (below) and **bump the version once**, however many
+     branches there are, also with a script: the version, and any build number derived from it
+     (`releasing.md` §1). Commit by explicit path. **Don't push that commit yet.**
+   - **Run the suite over the whole range.** It builds the real release and tests that build. On a minor
+     or major release, the full journey follows (below). The exit code decides the path.
 5. **Several branches failed together:** don't guess which is at fault. `git reset --keep` to the
-   commit before the batch, leave every ref queued, and give each the outcome `split`. The watcher
-   then sends them one at a time, and only the one that fails alone goes back to its worker.
+   commit before the batch, which drops the bump too. Leave every ref queued, and give each the outcome
+   `split`. The watcher then sends them one at a time, and only the one that fails alone goes back to its
+   worker.
 6. **One branch failed alone:**
+   - Drop the unpushed version bump first, if there is one: `git reset --keep HEAD~1`.
    - `git revert -m 1` the merge, and revert any reapply from step 2. `main` returns to exactly its
      content before the run; check with `git diff --stat <pre-merge> HEAD`. Push the merge and its
      revert together.
@@ -195,11 +208,12 @@ batch be undone without a trace. (A branch that fails alone is the exception: st
      reverted on main, the failing tests with their assertions and stack tops, the log tail, and how
      to queue again. Commit it from a temporary detached worktree, never the worker's own.
    - Dequeue it, as in step 8.
-7. **The machine failed** (the test device or emulator didn't boot, a toolchain is missing, the disk
-   or network gave out): that isn't the branch's fault. Drop only this run's own commits with
-   `git reset --keep`, leave the tags queued for a retry, and write no failure report.
+7. **The machine failed** (the test device or emulator didn't boot, a toolchain or the signing key is
+   missing, the disk or network gave out): that isn't the branch's fault. Drop only this run's own
+   commits with `git reset --keep`, leave the tags queued for a retry, and write no failure report.
 8. **On success:**
-   - **Push `main` first, then dequeue,** through a script. Delete each tag only if it still holds the
+   - **Tag the bump commit and push it with `main`,** in one push. With no release, push `main` alone.
+   - **Only then dequeue,** through a script. Delete each tag only if it still holds the
      commit you handled, so work queued again meanwhile isn't lost:
      `git push --force-with-lease=refs/tags/ready/<branch>:<sha> origin :refs/tags/ready/<branch>`
    - **Remove merged worktrees through a helper script** that never forces, and first checks no live
@@ -207,21 +221,54 @@ batch be undone without a trace. (A branch that fails alone is the exception: st
      session was working in.
      - **If that session has moved to a fresh branch,** delete only the merged branch.
      - **With no session there,** the worktree goes only if it is clean and has no commits `main` lacks.
-   - **If nothing reaches the app** (docs, tooling, the pipeline itself), stop: no bump, no tag, no
-     build.
-   - Otherwise **bump the version once**, however many branches there are, with a script: the
-     version's patch, and any build number derived from it (per `releasing.md` §1). Commit by
-     explicit path, tag, build the release artifacts, then push `main` and the tag together. A
-     failed release build drops the bump and the tag and leaves the features merged: their tests
-     passed.
+   - **Copy the artifacts the suite built** to the release folder. Don't build them again (§5).
 9. **Append one history line per branch on every path,** including the stops:
    `<UTC time> | <branch> | <outcome> | <detail>`, with a fixed set of outcome words. The watcher
    reads it, and each worker is told its own outcome.
 
-**The report says what a person still owes.** Before a release goes to anyone's phone, someone runs
-the multi-device journey, if the app has one, and installs the release over the previous one with
-data in place. **Installing on the real phones is the last check, not a step before it**
-(`lifecycle.md` Phase 6).
+### The level comes from the change, not the worker
+
+**Why:** the level decides how much is tested, so it can't be a matter of opinion. A script reads the
+diff of the whole batch, and prints the level and its reasons for the report.
+
+| Level | Version | When any one of these is true |
+|---|---|---|
+| **Major** | `X.0.0` | Installs on the old and new versions can no longer work together: the version constant of a sync, pairing, file or encryption format changed. Or the owner says so |
+| **Minor** | `X.Y.0` | A new database schema version. A new version of the bundled content. Non-test code in sync or encryption changed. The app declares a new permission or entry point. Two or more new screens. A large change. Ten point releases since the last minor. Or the owner says so |
+| **Point** | `X.Y.Z` | Everything else |
+
+- **The owner's word wins, except that nothing lowers a major.** The worker records it, next to the
+  urgency: `work.ps1 level -Level minor` (§7).
+  - **"Point" should lower only a minor that came from size or count.** **Why:** lowering one that came
+    from a new schema skips the upgrade check it needs.
+  - **In a batch, any one branch can raise the level.** Lower it only if every branch was marked.
+- **The patch number is the count of point releases,** because a minor resets it to 0. Nothing else has
+  to keep count.
+- **Set the size limits by replaying your own releases.** The reference implementation uses 1,200 changed
+  lines or 40 files. Over 34 past releases, leaving out the rule of ten, that gave 7 minors, 27 points and
+  no majors.
+- **Keep some of those releases as the script's tests.** Past tags never move, so the answers can't
+  either.
+- **A batch is judged as one change.** Holding work for longer (§7) makes bigger batches, and so more
+  minors.
+
+### Minor and major releases run the full journey
+
+A scripted journey through every function, on as many devices as the app needs, and an install over the
+previous release with data in place. Point releases skip it. **Why:** it is too slow for every release,
+and these are the changes it exists to check.
+
+- **Run it after the suite passes, on the same release build,** from one fixed path. A release build has
+  no debug-only launch parameters (`testing-and-bugs.md` §3a), so the script has to press the real controls.
+- **Use the suite's exit codes:** 0 passed, 1 the app failed, 2 infrastructure. **Return 1 only when the
+  app is at fault.** A journey that calls its own timeout an app failure gets a good feature reverted.
+- **Until the script exists, release anyway,** and have the report's first line say the journey is owed by
+  hand.
+
+**The report says what a person still owes.** Before a point release goes to anyone's phone, someone
+runs the multi-device journey, if the app has one, and installs the release over the previous one with
+data in place. On a minor or major release the scripted journey covers both. **Installing on the real
+phones is the last check, not a step before it** (`lifecycle.md` Phase 6).
 
 ---
 
@@ -238,7 +285,7 @@ takes under a minute, and a release about ten.
 - Write down what ran and why (`PLAN.txt`), and whether the change reaches the app (`RELEASE.txt`).
   The runbook reads the second to decide whether to release.
 - **Give it a plan-only mode.** The watcher asks the same rules whether a queued branch needs a
-  release (§7), so the two can't disagree.
+  release (§7), and the coordinator asks before it bumps the version (§4), so they can't disagree.
 - **Three exit codes:** 0 passed, 1 the change failed, 2 infrastructure (retry it). One failure code
   makes the coordinator revert good features for a flaky test device.
 
@@ -247,10 +294,20 @@ takes under a minute, and a release about ten.
 | Check | Why it is central |
 |---|---|
 | Debug **and** release-variant unit tests, every module named | Release-variant tests fail where debug passes (§13) |
-| A debug build, plus an optimised (shrunk) release-style build | Shrinking and optimisation break what the debug build hides |
-| A headless smoke test on a test device or simulator: install, launch, empty crash buffer, process alive | One device, owned by the coordinator, on its own port (the platform skill's toolchain notes) |
+| The signed release build itself, shrunk and optimised. A debug build if there is no release | Shrinking and optimisation break what the debug build hides |
+| A headless smoke test **of that build** on a test device or simulator: install, launch, empty crash buffer, process alive | One device, owned by the coordinator, on its own port (the platform skill's toolchain notes) |
 | Content or asset validators the app ships | They change rarely and run fast |
 
+- **Build the release once, and test the files you ship.** **Why:** the first version built a shrunk
+  variant only to check the shrinker, launched the debug build, then built the real release after the
+  version bump. That shrank the app twice, and nobody had launched what shipped. The second build was about
+  3 of a release's 11 minutes.
+  - It needs the version in place first, which is why the bump is a local commit made before the suite (§4).
+  - **Check the signing key first, as its own step, with exit code 2.** A missing key is the machine's
+    fault. Inside the build step it would look like a failed change, and get a good feature reverted.
+  - **Uninstall whatever an earlier run left on the pipeline's own test device** before installing. Debug
+    and release builds are usually signed differently, and one won't install over the other.
+  - **A release build that fails is now a failed change** (exit 1), and goes back to its worker.
 - **Refuse to run while any input would spend API credit.** Check it in the suite itself, not only
   in the runbook.
 - Plant a failure in the suite once and watch it revert a branch before trusting it
@@ -307,6 +364,7 @@ A script the worker runs once it knows what the work involves, before it starts 
 work.ps1 start -Minutes 20 -Summary "Sort saved routes by distance" -Urgency normal
 work.ps1 update -Minutes 10      # 10 more minutes from now
 work.ps1 urgency -Urgency asap   # also works after queueing
+work.ps1 level -Level minor      # only when the owner names a level (§4)
 work.ps1 cancel
 work.ps1 queue                   # done: queue this commit (§3)
 work.ps1 release-now             # release everything queued, without waiting
@@ -360,10 +418,29 @@ can-wait 0.25. With C = 10, one arrival, and everything normal:
 | 2 | under about 6½ |
 | 3 | under 5 |
 
-- **Every hold has a cap:** 2 cycles, or 6 if the branch can wait.
+- **Every branch has a cap on its total wait:** 4 cycles, or 12 if it can wait.
+  - **The cap only matters when one hold follows another.** The arithmetic already keeps a single hold
+    under 1 cycle at normal urgency, and under 4 for `can-wait`.
+  - **So raising it won't do much for batch sizes.** The reference implementation used 2 and 6 at first.
+    The cap ended a hold once in 33 decisions; in 18, no other work was registered. The higher caps haven't
+    been measured yet.
 - **`asap` goes at once,** with nothing that isn't also `asap`, so no ordinary branch can fail it.
 - **Changes that don't reach the app never wait.** They have no release to share.
 - **A running integration is never interrupted,** even for `asap`.
+
+### Measure the pipeline before tuning it
+
+**Read its own run-time log first:** minutes per step, minutes per release, and branches per release. Count
+the watcher's reasons for going or holding too. **Why:** the log shows which change would pay. In the
+reference implementation:
+
+| Measured over 34 releases | Result | So |
+|---|---|---|
+| Median release | 10.8 minutes: tests 2.5, builds 3.0, smoke test 1.2, a second release build 3.2, the rest merging and reporting | Remove the second build (§5) |
+| Median by branches | One: 10.6. Two: 10.9. Three: 12.6. The only five: 15.4 | Sharing a release saves most of a cycle, and a whole headless session's tokens |
+| Releases with one branch | 27 of 34 | Look at why the watcher didn't hold, before changing the rules |
+
+The tests themselves cost no tokens. The coordinator's session does.
 
 ### Run times are learned, and corrected during the run
 
@@ -376,6 +453,8 @@ ended, in minutes from the start.
 - **Only releases count.** **Why:** docs-only and early-failing runs took under 3 minutes against 8 to
   17 for a release, and would pull C down until holding never paid.
 - **Give a run that something unusual disturbed its own kind,** so it stops counting. Don't delete it.
+- **After you change the suite's steps, expect estimates to be off for several releases,** until new runs
+  outnumber the old ones.
 
 **Before a run:** expected minutes = one branch + extra × (branches − 1).
 
@@ -631,7 +710,8 @@ started with.
 `.claude/watch-releases.ps1`, `.claude/start-remote-server.ps1`, `.claude/stop-services.ps1`,
 `.claude/install-autostart.ps1`, `.claude/board/index.html`, `.worktreeinclude`, `.gitignore`, and in
 `.claude/scripts/`: `integration-suite.ps1`, `bump-version.ps1`, `remove-worktree.ps1`, `work.ps1`,
-`dequeue.ps1`, `release-plan.ps1` and `test-release-plan.ps1`.
+`dequeue.ps1`, `release-plan.ps1`, `test-release-plan.ps1`, `release-level.ps1` and
+`test-release-level.ps1`. The level table is in `docs/RELEASES.md`.
 
 ---
 
@@ -685,6 +765,9 @@ Every one of these happened while building the reference implementation.
   answers `$h.Length` with 1. Don't use either name for an optional key.
 - **A command that prints one line returns a string,** so `(git ...)[0]` is its first character. Use
   `@(git ...)[0]`.
+- **`pwsh -File script.ps1 -Branches "a,b"` passes one item, `a,b`,** even to a `[string[]]` parameter. In
+  a test, the level the owner had set counted for one branch and was ignored for two. Split it in the
+  script: `$Branches = @($Branches -split ',')`.
 - **`[Math]::Min(3, 0.4)` is 0.** A whole-number first argument can pick the integer version, which
   rounds the other. Write `3.0`. It turned a replay of the estimates (§7) into a wrong result.
 

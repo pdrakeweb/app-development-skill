@@ -52,8 +52,9 @@ sides.
 - **A release build whose git tag disagrees with the declared version fails.** Not warns. A warning
   in a CI log is a warning nobody reads; the whole point is that this class of error is silent.
 - **With parallel sessions, one coordinator owns the version.** Workers never touch it; the
-  coordinator bumps the patch by script, once per integrated batch that reaches the app, however many
-  features are in it, then tags, builds, and pushes `main` with that one tag
+  coordinator bumps it by script, once per integrated batch that reaches the app, however many features
+  are in it. Another script picks point, minor or major from the change. The bump stays local until the
+  release build has passed its tests; then `main` and that one tag are pushed together
   (`parallel-development.md` §4).
 
 ### Two valid approaches — pick deliberately

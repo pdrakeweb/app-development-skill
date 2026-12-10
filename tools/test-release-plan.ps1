@@ -21,8 +21,15 @@ Check 'near and far: wait for the near one only' (D @((Q a)) @((W x 3), (W y 60)
 Check 'can-wait is held for work 30 minutes off' (D @((Q a 'can-wait')) @((W x 30))) 'wait x'
 Check 'asap goes at once, alone' (D @((Q a), (Q b 'asap')) @((W x 2))) 'go b'
 Check 'release now takes everything' (D @((Q a), (Q b)) @((W x 2)) $true) 'go a,b'
-Check 'held to the cap: go' (D @((Q a 'normal' 18)) @((W x 5))) 'go a'
-Check 'can-wait cap also ends' (D @((Q a 'can-wait' 58)) @((W x 5))) 'go a'
+Check 'held to the cap: go' (D @((Q a 'normal' 38)) @((W x 5))) 'go a'
+Check 'can-wait cap also ends' (D @((Q a 'can-wait' 118)) @((W x 5))) 'go a'
+Check 'held 18 minutes is inside the cap: wait' (D @((Q a 'normal' 18)) @((W x 5))) 'wait x'
+Check 'can-wait held an hour is inside its cap: wait' (D @((Q a 'can-wait' 58)) @((W x 5))) 'wait x'
+# The arithmetic limits one hold before the cap does: under 1 cycle, or under 4 for can-wait.
+Check 'one hold: 9 minutes at normal' (D @((Q a)) @((W x 9))) 'wait x'
+Check 'one hold: never a whole cycle at normal' (D @((Q a)) @((W x 10), (W y 10), (W z 10))) 'go a'
+Check 'one hold: 39 minutes at can-wait' (D @((Q a 'can-wait')) @((W x 39))) 'wait x'
+Check 'one hold: never 4 cycles at can-wait' (D @((Q a 'can-wait')) @((W x 40), (W y 40), (W z 40))) 'go a'
 Check 'docs go now while the release waits' (D @((Q a), (Q d 'normal' 0 $false)) @((W x 5))) 'go d'
 Check 'docs join a release that is going anyway' (D @((Q a), (Q d 'normal' 0 $false)) @()) 'go a,d'
 Check 'docs alone never wait' (D @((Q d 'normal' 0 $false)) @((W x 2))) 'go d'
@@ -32,7 +39,7 @@ Check 'even an asap arrival due in 8 does not hold two branches' (D @((Q a), (Q 
 Check 'an asap arrival due in 7 holds two branches' (D @((Q a), (Q b)) @((W x 7 'asap'))) 'wait x'
 Check 'the same arrival at normal urgency does not' (D @((Q a), (Q b)) @((W x 7))) 'go a,b'
 
-Check 'why: held long enough' (Get-ReleaseDecision @((Q a 'normal' 18)) @((W x 5)) 10).Why 'a queued branch has been held long enough'
+Check 'why: held long enough' (Get-ReleaseDecision @((Q a 'normal' 38)) @((W x 5)) 10).Why 'a queued branch has been held long enough'
 Check 'why: too far off' (Get-ReleaseDecision @((Q a)) @((W x 78)) 10).Why 'the next work is too far off to be worth the delay'
 
 Check 'remaining: on time' (Get-RemainingMinutes 20 5) 15

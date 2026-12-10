@@ -108,7 +108,7 @@ function Get-ReleaseDecision($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNo
     if (-not $rel.Count) { return (& $go $q "doesn't reach the app, so there's no release to share") }
 
     $weight = @{ 'asap' = 3.0; 'normal' = 1.0; 'can-wait' = 0.25 }
-    $cap = @{ 'normal' = 2 * $Cycle; 'can-wait' = 6 * $Cycle }   # longest any queued branch is ever held
+    $cap = @{ 'normal' = 4 * $Cycle; 'can-wait' = 12 * $Cycle }   # longest any queued branch is ever held, over all its holds
     $delayPerMinute = 0.0; $room = [double]::MaxValue
     foreach ($b in $rel) {
         $delayPerMinute += $weight[$b.Urgency]
