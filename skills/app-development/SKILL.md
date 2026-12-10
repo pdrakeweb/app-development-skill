@@ -1,6 +1,6 @@
 ---
 name: app-development
-version: 0.5.0
+version: 0.6.0
 description: Guides running an app project end to end on any platform — a calibrated intake interview, a spec, a plan approved before any code, a design phase, UX and wording rules with a self-review, parallel Feature Workers feeding one Release Coordinator, an adversarial audit, an agent-executable test suite, and a release. A platform skill such as android-app-development supplies the toolchain, device and store specifics and builds on this one. Use when starting a new app, resuming or reviewing one, acting on feedback about screens, wording or navigation, calibrating how much to explain to the person, running several features at once with a coordinator that integrates, lands and releases them, delegating to subagents, auditing before release, or keeping context cost down. Do NOT use for a one-off coding question, or for platform API details; those belong to the platform skill and its documentation.
 license: Apache-2.0
 compatibility: A process skill; it needs no toolchain of its own. The bundled release-queue functions are PowerShell 7 (pwsh).
