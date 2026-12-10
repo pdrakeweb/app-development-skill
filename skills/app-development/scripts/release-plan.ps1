@@ -87,12 +87,14 @@ function Get-RemainingMinutes([double]$Estimate, [double]$Elapsed, [double]$Corr
 # $Queue:    @{ Branch; Urgency (asap|normal|can-wait); Release ($false: docs or tooling); Waited; Solo }, oldest first
 # $Incoming: @{ Branch; Urgency; Remaining }
 # $Cycle:    minutes for a release with one branch (Get-RunModel's One)
+# $SaveFactor: how many cycles' worth of minutes a saved release counts for. 1 counts only the time; 2 also allows for the
+#            coordinator session's tokens. This sets how long one hold can be. The caps only limit repeated holds.
 # Returns @{ Go = the branches to integrate now (may be empty); WaitFor = branches held for; WaitMinutes; Why }
 #
 # Going now finishes what's queued after one cycle, and whatever arrives meanwhile waits for that cycle to end and then
 # needs a second one. Waiting r minutes delays each queued branch by r, spares the arrivals that wait, and saves one
-# whole cycle. Wait only when the saving is larger.
-function Get-ReleaseDecision($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNow = $false) {
+# whole cycle, counted $SaveFactor times. Wait only when the saving is larger.
+function Get-ReleaseDecision($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNow = $false, [double]$SaveFactor = 2.0) {
     $q = @($Queue | Where-Object { $_ }); $in = @($Incoming | Where-Object { $_ })
     $go = { param($items, $why) @{ Go = @($items | ForEach-Object { $_.Branch }); WaitFor = @(); WaitMinutes = 0; Why = $why } }
     if (-not $q.Count) { return (& $go @() 'nothing queued') }
@@ -121,7 +123,7 @@ function Get-ReleaseDecision($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNo
         if ($r -gt $room) { break }
         $spared = 0.0
         for ($i = 0; $i -le $k; $i++) { $spared += $weight[$sorted[$i].Urgency] * ([Math]::Max($Cycle, $r) - $r) }
-        $net = $spared + $Cycle - $delayPerMinute * $r
+        $net = $spared + $SaveFactor * $Cycle - $delayPerMinute * $r
         if ($net -gt 0 -and (-not $best -or $net -gt $best.Net)) { $best = @{ Net = $net; R = $r; K = $k } }
     }
     if (-not $best) {
@@ -143,7 +145,7 @@ function Get-ReleaseDecision($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNo
 # takes one cycle plus $Extra for each branch after the first. $Running is $null, or @{ Branches; Release; Elapsed;
 # RunMinutes (optional, from Get-RunLength) } for the integration under way.
 # Returns @{ Branches; Start; Ready } for each release, in order: when its tests start and when it's out, from now.
-function Get-ReleaseForecast($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNow = $false, $Running = $null, [double]$Extra = 0) {
+function Get-ReleaseForecast($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNow = $false, $Running = $null, [double]$Extra = 0, [double]$SaveFactor = 2.0) {
     $quick = 2.0   # a run that cuts no release
     $q = @($Queue | Where-Object { $_ } | ForEach-Object { $_.Clone() })
     $in = @($Incoming | Where-Object { $_ } | Sort-Object { $_.Remaining })
@@ -162,7 +164,7 @@ function Get-ReleaseForecast($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNo
         $in = @($in | Where-Object { $_.Remaining -gt $now + 0.01 })
         if (-not $q.Count) { $now = $in[0].Remaining; continue }
         $later = @($in | ForEach-Object { @{ Branch = $_.Branch; Urgency = $_.Urgency; Remaining = $_.Remaining - $now } })
-        $d = Get-ReleaseDecision $q $later $Cycle $ReleaseNow
+        $d = Get-ReleaseDecision $q $later $Cycle $ReleaseNow $SaveFactor
         if (-not $d.Go.Count) { $now += $d.WaitMinutes; continue }
         $release = [bool]($q | Where-Object { $d.Go -contains $_.Branch -and $_.Release })
         $began = $now; $now += $(if ($release) { $Cycle + $Extra * (@($d.Go).Count - 1) } else { $quick })

@@ -69,7 +69,7 @@ than they can keep track of.
 | Queueing a tagged commit, then a fresh branch (§3) | Two real releases. In one, the worker's session was already open on its next branch |
 | Moving older release files aside (§8) | Two real releases |
 | Learned run estimates (§7) | Tests, a replay of 17 recorded releases, and **one real release:** forecast at 11.5 minutes before it started, it took 10.9 |
-| Release levels (§4) | Tests, and a replay of 34 past releases. **No release has used them yet** |
+| Release levels (§4), and longer holds (§7) | Tests, and for the levels a replay of 34 past releases. **No release has used either yet** |
 | Building the release once, and smoke-testing that build (§5) | One trial run of the suite. **No release has used it yet** |
 | The scripted full journey on minor and major releases (§4) | The call to it is in the runbook. **The script isn't written yet** |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). **Not yet proven in production** |
@@ -239,16 +239,18 @@ diff of the whole batch, and prints the level and its reasons for the report.
 
 - **The owner's word wins, except that nothing lowers a major.** The worker records it, next to the
   urgency: `work.ps1 level -Level minor` (§7).
-  - **"Point" should lower only a minor that came from size or count.** **Why:** lowering one that came
-    from a new schema skips the upgrade check it needs.
-  - **In a batch, any one branch can raise the level.** Lower it only if every branch was marked.
+  - **"Point" lowers only a minor that came from size, new screens or count.** **Why:** a change to a
+    schema, bundled content, sync, encryption or permissions can lose data or break pairing, so it needs
+    the full journey whatever it is called.
+  - **In a batch, one branch marked minor or major raises the whole release.** "Point" lowers it only if
+    every branch is marked.
 - **The patch number is the count of point releases,** because a minor resets it to 0. Nothing else has
   to keep count.
 - **Set the size limits by replaying your own releases.** The reference implementation uses 1,200 changed
   lines or 40 files. Over 34 past releases, leaving out the rule of ten, that gave 7 minors, 27 points and
   no majors.
 - **Keep some of those releases as the script's tests.** Past tags never move, so the answers can't
-  either.
+  either. Call the script the way the runbook does, with a batch of two as well as one (§13).
 - **A batch is judged as one change.** Holding work for longer (§7) makes bigger batches, and so more
   minors.
 
@@ -406,24 +408,27 @@ With **C** the minutes a release with one branch takes, holding the queue **r** 
 arrivals:
 
 - **costs** r for each queued branch;
-- **saves** one whole cycle, C, plus C − r for each arrival that would otherwise sit through the cycle
-  already running (nothing extra once r passes C).
+- **saves** one whole release, counted as **2C**, plus C − r for each arrival that would otherwise sit
+  through the cycle already running (nothing extra once r passes C). **Why 2C, not C:** a release also costs
+  a coordinator session's tokens. The 2 is a choice, `$SaveFactor` in the script: 1 counts only the time.
 
 **Hold only if the saving is larger.** Weigh each branch's minutes by urgency: asap 3, normal 1,
 can-wait 0.25. With C = 10, one arrival, and everything normal:
 
 | Queued | Hold if the arrival is due in |
 |---|---|
-| 1 | under 10 minutes |
-| 2 | under about 6½ |
-| 3 | under 5 |
+| 1 | under 20 minutes |
+| 2 | under 10 |
+| 3 | under 7½ |
 
 - **Every branch has a cap on its total wait:** 4 cycles, or 12 if it can wait.
   - **The cap only matters when one hold follows another.** The arithmetic already keeps a single hold
-    under 1 cycle at normal urgency, and under 4 for `can-wait`.
-  - **So raising it won't do much for batch sizes.** The reference implementation used 2 and 6 at first.
-    The cap ended a hold once in 33 decisions; in 18, no other work was registered. The higher caps haven't
-    been measured yet.
+    under 2 cycles at normal urgency, and under 8 for `can-wait`.
+  - **To hold for longer, raise `$SaveFactor`, not the cap.** The reference implementation raised its caps
+    first, from 2 and 6, which barely mattered: a cap had ended a hold once in 33 decisions.
+- **Nothing is held for work nobody registered, so have workers register early.** That was the reason to
+  go in 18 of those 33 decisions, more than any other. Some of the 18 were one worker queueing change after
+  change, with nothing to share; no rule helps there.
 - **`asap` goes at once,** with nothing that isn't also `asap`, so no ordinary branch can fail it.
 - **Changes that don't reach the app never wait.** They have no release to share.
 - **A running integration is never interrupted,** even for `asap`.
@@ -438,7 +443,7 @@ reference implementation:
 |---|---|---|
 | Median release | 10.8 minutes: tests 2.5, builds 3.0, smoke test 1.2, a second release build 3.2, the rest merging and reporting | Remove the second build (§5) |
 | Median by branches | One: 10.6. Two: 10.9. Three: 12.6. The only five: 15.4 | Sharing a release saves most of a cycle, and a whole headless session's tokens |
-| Releases with one branch | 27 of 34 | Look at why the watcher didn't hold, before changing the rules |
+| Releases with one branch | 27 of 34 | Read why the watcher didn't hold. Mostly, no other work was registered |
 
 The tests themselves cost no tokens. The coordinator's session does.
 
