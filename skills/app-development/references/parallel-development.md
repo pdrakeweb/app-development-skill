@@ -70,7 +70,8 @@ than they can keep track of.
 | Moving older release files aside (§8) | Two real releases |
 | Learned run estimates (§7) | Tests, a replay of 17 recorded releases, and **one real release:** forecast at 11.5 minutes before it started, it took 10.9 |
 | Release levels (§4) | Tests, a replay of 34 past releases, and eight real ones: two minor, six point. **No major yet, and no batch has failed after its version bump** |
-| Longer holds (§7) | Tests, and **one real hold past the old limits, which didn't pay:** three finished branches waited 16 minutes for work that didn't arrive in time |
+| Longer holds (§7) | Tests, and **one real hold past the old limits, which didn't pay:** three finished branches waited 16 minutes for work that didn't arrive in time. The normal cap then went down to 1.5 cycles |
+| Clearing old worktrees (§4) | Tests on throwaway worktrees. **Not yet run on real ones** |
 | The settle time (§7) | Tests, and a replay of two days of arrivals. **No release has waited for it yet** |
 | Building the release once, and smoke-testing that build (§5) | Eight real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
 | The scripted full journey on minor and major releases (§4) | The call to it is in the runbook. **The script isn't written yet,** so both minor releases went out with the journey reported as owed by hand |
@@ -232,6 +233,31 @@ batch be undone without a trace. (A branch that fails alone is the exception: st
 9. **Append one history line per branch on every path,** including the stops:
    `<UTC time> | <branch> | <outcome> | <detail>`, with a fixed set of outcome words. The watcher
    reads it, and each worker is told its own outcome.
+
+### Clearing old worktrees
+
+**A finished session leaves its worktree behind,** with its build output: about a gigabyte each in the
+reference implementation. Step 8 removes only what that release merged.
+
+**"Its branch is merged" is not enough.** A worker that has just queued is already on a fresh branch made
+from `main`, so its HEAD is in `main` too.
+
+**Remove a worktree only when all of these hold.** Otherwise skip it and say why.
+
+- Sessions are recorded in it, every one is archived, none is open, and no Claude process is working in it.
+- The newest of them was last active at least 24 hours ago. An archived session can be restored.
+- Its HEAD is in `main`, and `git status` shows no change and no untracked file.
+- The only ignored files are ones that come back by themselves: build output, tool caches, and what
+  `.worktreeinclude` copied in. Anything else could be the only copy of something.
+
+**Run it by hand from the coordinator's desktop session, as a dry run first.** **Why:** only the desktop app
+knows which sessions are archived. The coordinator saves its session list, archived ones included, to a file
+for the script. A headless watcher can't ask the app, so this check stays out of it.
+
+- Put the rule in the coordinator's role section in `CLAUDE.md`: when idle, or when asked.
+- Never force a removal. Delete the branch with `git branch -d`, which refuses a branch that isn't in `main`.
+- Hold the integration lock while removing, and log one line per worktree removed.
+- Leave worktrees that belong to something else alone, such as the Remote Control server's.
 
 ### The level comes from the change, not the worker
 
@@ -424,15 +450,18 @@ can-wait 0.25. With C = 10, one arrival, and everything normal:
 
 | Queued | Hold if the arrival is due in |
 |---|---|
-| 1 | under 20 minutes |
+| 1 | under 15 (the cap: the arithmetic alone allows 20) |
 | 2 | under 10 |
 | 3 | under 7½ |
 
-- **Every branch has a cap on its total wait:** 4 cycles, or 12 if it can wait.
-  - **The cap only matters when one hold follows another.** The arithmetic already keeps a single hold
-    under 2 cycles at normal urgency, and under 8 for `can-wait`.
-  - **To hold for longer, raise `$SaveFactor`, not the cap.** The reference implementation raised its caps
-    first, from 2 and 6, which barely mattered: a cap had ended a hold once in 33 decisions.
+- **Every branch has a cap on its total wait:** 1.5 cycles, or 12 if it can wait. **Why 1.5:** when a hold's
+  work doesn't arrive, another hold for different work can follow, and the cap is all that ends the chain.
+  - At normal urgency the cap also limits a single hold. For `can-wait` the arithmetic does, at under 8 cycles.
+  - **History:** raising the caps from 2 and 6 cycles to 4 and 12 barely mattered (a cap had ended a hold once
+    in 33 decisions). Then a chain of two holds kept three finished branches 16 minutes, so normal went to 1.5.
+  - **A cap doesn't fix a wrong estimate.** Replayed with that day's numbers, the new cap would have ended that
+    chain only a minute sooner: the cycle was 10.8 minutes then, so the cap was 16. The holds were for estimates
+    that were wrong.
 - **Nothing is held for work nobody registered, so have workers register early.** That was the reason to
   go in 18 of those 33 decisions, more than any other. Some of the 18 were one worker queueing change after
   change, with nothing to share; no rule helps there.
@@ -776,8 +805,8 @@ started with.
 `.claude/watch-releases.ps1`, `.claude/start-remote-server.ps1`, `.claude/stop-services.ps1`,
 `.claude/install-autostart.ps1`, `.claude/board/index.html`, `.worktreeinclude`, `.gitignore`, and in
 `.claude/scripts/`: `integration-suite.ps1`, `bump-version.ps1`, `remove-worktree.ps1`, `work.ps1`,
-`dequeue.ps1`, `release-plan.ps1`, `test-release-plan.ps1`, `release-level.ps1` and
-`test-release-level.ps1`. The level table is in `docs/RELEASES.md`.
+`dequeue.ps1`, `release-plan.ps1`, `test-release-plan.ps1`, `release-level.ps1`,
+`test-release-level.ps1` and `reap-worktrees.ps1`. The level table is in `docs/RELEASES.md`.
 
 ---
 

@@ -88,7 +88,7 @@ function Get-RemainingMinutes([double]$Estimate, [double]$Elapsed, [double]$Corr
 # $Incoming: @{ Branch; Urgency; Remaining }
 # $Cycle:    minutes for a release with one branch (Get-RunModel's One)
 # $SaveFactor: how many cycles' worth of minutes a saved release counts for. 1 counts only the time; 2 also allows for the
-#            coordinator session's tokens. This sets how long one hold can be. The caps only limit repeated holds.
+#            coordinator session's tokens. With the caps below, it sets how long one hold can be.
 # $Settle:   with no registered work worth holding for, still wait until the newest queued branch has been queued this
 #            many minutes (twice as many if every branch can wait), in case a follow-up comes. 0 is off. Replay your own
 #            arrivals before setting it: every release pays for it.
@@ -114,7 +114,7 @@ function Get-ReleaseDecision($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNo
     if (-not $rel.Count) { return (& $go $q "doesn't reach the app, so there's no release to share") }
 
     $weight = @{ 'asap' = 3.0; 'normal' = 1.0; 'can-wait' = 0.25 }
-    $cap = @{ 'normal' = 4 * $Cycle; 'can-wait' = 12 * $Cycle }   # longest any queued branch is ever held, over all its holds
+    $cap = @{ 'normal' = 1.5 * $Cycle; 'can-wait' = 12 * $Cycle }   # longest any queued branch is ever held, over all its holds
     $delayPerMinute = 0.0; $room = [double]::MaxValue
     foreach ($b in $rel) {
         $delayPerMinute += $weight[$b.Urgency]
