@@ -144,6 +144,23 @@ flakiness.
 - **Assert what stays true.** An app that syncs on foreground made "not synced yet" false two
   seconds after launch. Use a longer wait for network storage than for local, and a longer one
   for the first step after an install than between warm steps.
+- **A check that proved nothing fails.** Give every check a guard that says so when it couldn't see
+  what it is about. One audit of a two-device journey found, by reading alone:
+  - A check compared against a hard-coded progress label ("1 of 25"), so it stopped proving anything
+    once the count changed.
+  - "Refused in words" passed on any page with more than four labels, so a button that did nothing
+    passed too.
+  - An upgrade comparison skipped any label missing afterwards, so a page that came back empty counted
+    as "nothing lost".
+  - Files were searched for words they never carried, and the docs listed a check the script never
+    performed.
+- **Before asserting that something is absent on the other device, wait for proof that it would have
+  arrived.** Write a marker after it on the first device and wait for the marker on the second. A
+  "hidden on the other device" check that runs before the data could arrive passes whatever the app does.
+- **Test the checks themselves on scripted fake devices.** A fake that plays back screens is enough:
+  each strengthened check should pass on the right behaviour and fail on the escape it used to allow.
+  Run these with the unit tests on every change to the harness (`parallel-development.md` §5): the
+  journey itself runs too rarely to be the first place a harness mistake shows.
 - **The script prints its own totals and exits non-zero on any failure.** Report those numbers;
   a count given from memory was wrong by two. Commit the output beside the scenario.
 - **Rewrite a journey script rather than patch it with layers of `sed`**, and read `git diff`
