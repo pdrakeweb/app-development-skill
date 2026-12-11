@@ -15,10 +15,13 @@ review tooling, and the commands for turning findings into device tests (e.g. fo
 **Contents**
 
 - [1 · When this phase applies](#1--when-this-phase-applies)
+- [1a · The design specification](#1a--the-design-specification) — feel, words, layout, pace, failure, look
 - [2 · Design tokens first](#2--design-tokens-first) — and why the design system's stock roles alone are not enough
 - [3 · Mockups and the feedback loop](#3--mockups-and-the-feedback-loop) — generating options, converging on one
 - [4 · Generating the theme](#4--generating-the-theme) — seed colour to scheme
 - [5 · Contrast is a test, not an opinion](#5--contrast-is-a-test-not-an-opinion)
+- [5a · The UI elements catalogue](#5a--the-ui-elements-catalogue) — named, reusable, built first
+- [5b · Designing each screen change](#5b--designing-each-screen-change) — the steps every feature follows before code
 - [6 · The design review](#6--the-design-review) — the council-over-screenshots method
 - [7 · Turning findings into tests](#7--turning-findings-into-tests)
 - [8 · Tooling](#8--tooling)
@@ -43,6 +46,35 @@ At novice levels this phase is where the user contributes most usefully: **peopl
 an architecture can absolutely review a picture.** Weight the interaction accordingly
 (`user-calibration.md` §9).
 
+**The phase produces four things, in this order,** and all of them are used for the rest of the
+project, not only at the start:
+
+1. `docs/DESIGN_SPEC.md`, the design specification (§1a);
+2. `docs/DESIGN_TOKENS.md` (§2), the mockups and a named design of record (§3);
+3. the theme and its contrast test (§4, §5);
+4. `docs/DESIGN_PROCESS.md`: the UI elements catalogue (§5a) and the steps each screen change
+   follows (§5b).
+
+---
+
+## 1a · The design specification
+
+`docs/DESIGN_SPEC.md` comes first, after the spec and before tokens or mockups. It says how the app
+should feel and behave on screen, in rules a later session can apply without asking. **Trace every
+rule to something the owner said**, quoted with the date. A rule with no source is a guess, and it gets
+argued with later.
+
+| Section | What it holds |
+|---|---|
+| **Feel** | Three or four words, each with a line on what it means here and what it rules out ("calm: one thing asks for attention at a time") |
+| **Words** | A say / never-say table for this app's terms, and the house wording rules: a title on every section, no paragraph without a title (`product-ux.md` §2) |
+| **Layout** | What leads a screen, what folds, how long lists are cut, where sensitive content goes (never front and center) |
+| **Pace** | How much a screen asks at once, and when the app waits for the person |
+| **Failure** | How an error, an empty state and a slow step look and what each offers next (`product-ux.md` §6) |
+| **Look** | The direction in words, before any mockup: density, light or dark, plain or decorated |
+
+The mockups (§3) are judged against it, and every later screen change starts from it (§5b).
+
 ---
 
 ## 2 · Design tokens first
@@ -50,8 +82,9 @@ an architecture can absolutely review a picture.** Weight the interaction accord
 `docs/DESIGN_TOKENS.md` comes before any mockup. It is the vocabulary the mockups and the code both
 speak, and writing it first stops the mockup from encoding decisions nobody made.
 
-It holds: the palette with every colour named by **role**, the type scale, spacing and metric
-constants, and a *"rules that are not decoration"* section stating what form does when colour
+It holds: the palette with every colour named by **role**, light and dark, the type roles, the
+corner radii, the spacing scale, the minimum touch target, the treatment of a card and of each button
+kind, and a *"rules that are not decoration"* section stating what form does when colour
 carries meaning — so the meaning survives a glance, colourblindness, and bright sun.
 
 ### The design system's stock colour roles are not enough on their own
@@ -88,7 +121,8 @@ the design of record.** Not one polished proposal, and not twelve.
 
 ### Generate options, not a proposal
 
-Produce **three to five genuinely different directions**, not variations on one. Each should be
+Produce **three to five genuinely different directions**, not variations on one. Static HTML pages
+work: one per direction, each with a screenshot, shown side by side so they are compared at a glance. Each should be
 defensible and take a different position on the thing the app is actually about — density vs
 calm, chrome vs content, dark vs light, literal vs abstract. A single proposal gets rubber-stamped;
 five near-identical ones exhaust the reviewer.
@@ -115,13 +149,15 @@ spacing and type scale — that will otherwise be re-litigated at implementation
 
 ### Converge and name the design of record
 
-Pick one, state what it borrowed from the others, then write the decision down. **State explicitly
-which artifact wins when the mockup and the spec text disagree** — unresolved, that ambiguity
-resurfaces as "the app doesn't match the design" once there is code to compare against. Record it in the spec, and open an ADR if the
-choice constrains the architecture (a kiosk layout, a locked orientation, a custom control surface).
+The owner picks one or blends several. State what it borrowed from the others, keep the result as the
+**design of record** page, then write the decision down. **State explicitly which artifact wins when
+the mockup and the spec text disagree.** A split that works: the spec wins on behaviour, the design of
+record wins on look. Unresolved, that ambiguity resurfaces as "the app doesn't match the design" once
+there is code to compare against. Record it in the spec, and open an ADR if the choice constrains the
+architecture (a kiosk layout, a locked orientation, a custom control surface).
 
 Then update `DESIGN_TOKENS.md` from the winner. Once it is recorded there and the screens are built, the
-mockups are history; the token file is not.
+other mockups are history; the token file and the design of record are not.
 
 ### The design of record is an acceptance test
 
@@ -193,6 +229,67 @@ unit test with no device.
 
 Be honest about what it proves: it is arithmetic on colour values, not a measurement of a screen in
 a room. It is a floor, not a substitute for looking at the thing on real hardware in real light.
+
+At the least, test body and secondary text on the background and on a card, and the text on the accent
+colour. **The test wins over the token table:** when they disagree, change the token, never the test.
+
+---
+
+## 5a · The UI elements catalogue
+
+**Name every reusable element before any feature screen is built, and build those elements first.**
+The catalogue is a section of `docs/DESIGN_PROCESS.md`. Each entry has:
+
+| Field | Example |
+|---|---|
+| **Name** | Timeline rail |
+| **The need it serves** | Show things in time order, with what is next standing out |
+| **States** | Empty, one item, many, the current item, a past item |
+| **Where it lives in code** | One shared components file, so a search for it lands in one place |
+
+- **Draw it from the design of record.** Each element there that appears on more than one screen, or
+  will, gets an entry: cards, section headers, buttons by kind, list rows, folded sections with a
+  count, empty states, progress, a message bubble.
+- **Build the elements as the plan's first slice,** before any feature screen, each shown in every
+  state it lists. Screens are then assembled from them.
+- **Grow it on purpose.** A screen may make a new element only when nothing in the catalogue fits. It
+  moves into the shared file and gets an entry once a second screen uses it.
+
+**Why:** a screen built from named elements matches its neighbours without anyone comparing them. In
+the reference implementation the catalogue was written after the fact. Choosing elements for a screen
+meant searching a components file, where a catalogue made at the start would have made it a lookup.
+
+---
+
+## 5b · Designing each screen change
+
+**Every feature that changes what is on screen designs it first, before code.** Write these steps
+into `docs/DESIGN_PROCESS.md` beside the catalogue, and point to them from `CLAUDE.md` as a worker rule
+("Design anything on screen first", `parallel-development.md` §3).
+
+1. **Read the sources, in order:** the design spec, the tokens, the design of record, the past
+   decisions for this area, then the screen's own entry in the spec and its neighbours'.
+2. **Take stock of the screen.** Sort its content into:
+   - **Now:** open, and first.
+   - **Later:** folded, with a count.
+   - **Done or past:** folded, with a count, still reachable.
+   - **Nothing left:** a check mark; the section may fold away.
+
+   Long lists never show whole by default. Sensitive content is never front and center.
+3. **Choose about three elements by name from the catalogue,** and say why each fits. Prefer ones the
+   neighbouring screens use: matching them is the point. A new element only when nothing fits (§5a).
+4. **Build only from the tokens:** theme colours and type roles, nothing hard-coded. The contrast
+   test wins. One primary button per screen.
+5. **Record the look in the screen's spec entry,** naming the elements. Unit-test the pure logic behind
+   the layout (what counts as now, later and done; the labels; the counts) as functions beside the
+   screen's code.
+6. **Tell the owner which elements you chose and what to look at** once it is released, when the
+   session can't see the screen itself (a Feature Worker runs no emulator).
+
+**Why:** in the reference implementation, a list of messages for the person to send shipped correct
+but unstyled. The owner called it "just a bunch of lines of text collapsed together". Redone with these
+steps (a timeline rail, a small label above each item saying when, each message in a bubble, later and
+done items folded with counts), it was right in one pass.
 
 ---
 

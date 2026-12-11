@@ -154,7 +154,8 @@ says what the app is, design decides what it looks like.
 
 ## Phase 1b · Design
 
-**Artifact:** `docs/DESIGN_TOKENS.md`, mockups, and a named design of record.
+**Artifact:** `docs/DESIGN_SPEC.md`, `docs/DESIGN_TOKENS.md`, mockups and a named design of record, and
+`docs/DESIGN_PROCESS.md` (the UI elements catalogue and the steps each screen change follows).
 **Reference:** `design-phase.md`.
 **Do not start:** the plan — build order depends on what is being built.
 
@@ -162,6 +163,8 @@ Design flows out of the spec and feeds the plan. Doing it after the plan means r
 after implementation means the design review finds structural problems a mockup would have caught
 for free.
 
+- **The design specification first** (`design-phase.md` §1a): feel, words, layout, pace, failure and
+  look, each rule traced to something the owner said.
 - **Tokens before mockups.** And expect to need **semantic tokens of your own alongside the design
   system's standard roles** — in the corpus a single generic "variant surface" role was carrying
   control keys, cards and a progress track, which want opposite things under a high-contrast
@@ -175,14 +178,16 @@ for free.
   even when shipping one palette — retrofitting a second palette means touching every screen.
 - **Assert contrast in a unit test** rather than reviewing it (`design-phase.md` §5). It is
   arithmetic; it runs on the host with no device; it catches palettes and states nobody screenshotted.
+- **Name the UI elements** in a catalogue: each one's need, states and place in code
+  (`design-phase.md` §5a). The plan builds them first.
 
 **Skipping this phase** is reasonable for a single-screen utility with stock system components and
 no semantic colour — but propose it and get a yes, don't announce it. This phase's gate is a user
 confirmation, so an agent that deletes the phase unilaterally has deleted the one gate standing
 between it and deciding how the app looks.
 
-**Exit gate:** a design of record the user has confirmed in a reply after seeing it, and
-`docs/DESIGN_TOKENS.md` written from it. A skip passes the gate only with the same explicit yes.
+**Exit gate:** a design of record the user has confirmed in a reply after seeing it,
+`docs/DESIGN_TOKENS.md` written from it, and the elements catalogue. A skip passes the gate only with the same explicit yes.
 
 ---
 
@@ -195,6 +200,8 @@ The spec says what; the plan says in what order, and what "done" means for each 
   a domain module that has accumulated platform imports is far more painful than starting clean,
   and every audit in this corpus flags such an import as Critical. The platform skill says what
   counts as a platform import.
+- **The first slice builds the UI elements catalogue** (`design-phase.md` §5a), each element in
+  every state it lists, before any feature screen.
 - **Ordered steps**, each with: what it produces, how you'll know it worked (a command whose output
   you can read), and whether it needs a device.
 - **"What is built" / "What is NOT built, in the order it matters"** — kept accurate as work
@@ -237,6 +244,8 @@ A normal build-review-fix loop, with three rules that come straight from what wo
 - **Pin every version in one place**, so a compiler and its code-generating plugins cannot drift
   apart. The platform skill says where that place is.
 
+- **A pass that touches a screen starts with its design** (`design-phase.md` §5b): elements chosen by name
+  from the catalogue, the look recorded in the spec, before any code.
 - **A pass that touches a screen ends with the self-review** (`product-ux.md` §13), on that screen and its
   siblings. The owner shouldn't be the one who finds the card you missed.
 - **Read the intent documents before changing how something behaves** (Phase 1). A change that contradicts one is
