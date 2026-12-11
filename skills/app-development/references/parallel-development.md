@@ -74,7 +74,7 @@ than they can keep track of.
 | Clearing old worktrees (§4) | Tests on throwaway worktrees. **Not yet run on real ones** |
 | The settle time (§7) | Tests, and a replay of two days of arrivals. **No release has waited for it yet** |
 | Building the release once, and smoke-testing that build (§5) | Eight real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
-| The scripted full journey on minor and major releases (§4) | The call to it is in the runbook. **The script isn't written yet,** so both minor releases went out with the journey reported as owed by hand |
+| The scripted full journey on minor and major releases (§4) | Five real runs of 18 to 21 minutes on two emulated phones. Three passed; two failed at the same upgrade step, on a screen the batch had added. **Its plan rule and its fake-device tests (§5) came from an audit that found weak checks by reading, not from a failing run** |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). **Not yet proven in production** |
 
 ---
@@ -297,6 +297,9 @@ and these are the changes it exists to check.
   no debug-only launch parameters (`testing-and-bugs.md` §3a), so the script has to press the real controls.
 - **Use the suite's exit codes:** 0 passed, 1 the app failed, 2 infrastructure. **Return 1 only when the
   app is at fault.** A journey that calls its own timeout an app failure gets a good feature reverted.
+- **Test the harness without devices, and run those tests in the suite** (§5). Every check in it needs
+  a guard that fails when it couldn't see what it is about (`testing-and-bugs.md` §3a). **Why:** a
+  change to the harness gets no other run before the release it is meant to check.
 - **Until the script exists, release anyway,** and have the report's first line say the journey is owed by
   hand.
 
@@ -317,6 +320,17 @@ takes under a minute, and a release about ten.
   (prompts written in Markdown, for instance) come before the docs rule.
 - **A path no rule knows runs everything.** Fail closed.
 - **Docs and tooling merges cut no release.** Docs run nothing; tooling runs its own tests, if any.
+- **Give every tooling folder a rule of its own.** "Everything" is the right default for an unknown
+  app path and the wrong one for tooling. A tooling folder that no rule names counts as reaching the
+  app, so a tooling-only change cuts a release. In the reference implementation, replaying a past
+  tooling-only commit through the plan gave "everything, release" before its folder had a rule, and
+  "unit tests only, no release" after.
+- **A change to the end-to-end harness runs the harness's own tests in the suite,** not only on the
+  worker's machine. Its rule covers the harness's folder and anything the harness imports (a shared
+  fixture, say), and runs the harness's no-device unit tests, plus any app test that reads from it
+  (one that checks the harness's button labels, for instance). **Why:** the full journey runs only on
+  minor and major releases (§4). A mistake in the harness otherwise first shows there, where it
+  either blocks the release or sends a good feature back.
 - Write down what ran and why (`PLAN.txt`), and whether the change reaches the app (`RELEASE.txt`).
   The runbook reads the second to decide whether to release.
 - **Give it a plan-only mode.** The watcher asks the same rules whether a queued branch needs a
