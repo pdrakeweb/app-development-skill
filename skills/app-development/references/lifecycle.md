@@ -178,8 +178,9 @@ for free.
   even when shipping one palette — retrofitting a second palette means touching every screen.
 - **Assert contrast in a unit test** rather than reviewing it (`design-phase.md` §5). It is
   arithmetic; it runs on the host with no device; it catches palettes and states nobody screenshotted.
-- **Name the UI elements** in a catalogue: each one's need, states and place in code
-  (`design-phase.md` §5a). The plan builds them first.
+- **Name the UI elements** in a catalogue: decide each element of a suggested set, then invent the ones
+  only this app has, each with its need, states and place in code (`design-phase.md` §5a). The design
+  of record shows them; the plan builds them first.
 
 **Skipping this phase** is reasonable for a single-screen utility with stock system components and
 no semantic colour — but propose it and get a yes, don't announce it. This phase's gate is a user

@@ -20,7 +20,7 @@ review tooling, and the commands for turning findings into device tests (e.g. fo
 - [3 · Mockups and the feedback loop](#3--mockups-and-the-feedback-loop) — generating options, converging on one
 - [4 · Generating the theme](#4--generating-the-theme) — seed colour to scheme
 - [5 · Contrast is a test, not an opinion](#5--contrast-is-a-test-not-an-opinion)
-- [5a · The UI elements catalogue](#5a--the-ui-elements-catalogue) — named, reusable, built first
+- [5a · The UI elements catalogue](#5a--the-ui-elements-catalogue) — a suggested set, the app's own elements, built first
 - [5b · Designing each screen change](#5b--designing-each-screen-change) — the steps every feature follows before code
 - [6 · The design review](#6--the-design-review) — the council-over-screenshots method
 - [7 · Turning findings into tests](#7--turning-findings-into-tests)
@@ -238,20 +238,62 @@ colour. **The test wins over the token table:** when they disagree, change the t
 ## 5a · The UI elements catalogue
 
 **Name every reusable element before any feature screen is built, and build those elements first.**
-The catalogue is a section of `docs/DESIGN_PROCESS.md`. Each entry has:
+The catalogue is a section of `docs/DESIGN_PROCESS.md`, made alongside the mockups (§3): the
+directions try the elements out, and the design of record shows every needed one in all its states.
+Each entry has:
 
 | Field | Example |
 |---|---|
 | **Name** | Timeline rail |
 | **The need it serves** | Show things in time order, with what is next standing out |
 | **States** | Empty, one item, many, the current item, a past item |
+| **Decision** | Needed, later, or not for this app |
 | **Where it lives in code** | One shared components file, so a search for it lands in one place |
 
-- **Draw it from the design of record.** Each element there that appears on more than one screen, or
-  will, gets an entry: cards, section headers, buttons by kind, list rows, folded sections with a
-  count, empty states, progress, a message bubble.
-- **Build the elements as the plan's first slice,** before any feature screen, each shown in every
-  state it lists. Screens are then assembled from them.
+Fill it in two passes: the suggested set below, then the elements only this app has.
+
+### Pass 1 · Go through the suggested set
+
+**Decide every element in every group:** needed (design it now), later, or not for this app. Write
+the decision down, even "not for this app", so the next session doesn't re-ask. **Why:** a catalogue
+drawn only from the first mockups holds what those screens happened to need. The second feature then
+invents its own toggle row, and the third invents another.
+
+| Group | Suggested elements |
+|---|---|
+| **Structure** | Page scaffold with title and back; hero or next-up card; standard card; locked card (content not open yet); section header with a hairline and at most one action; divider; bottom bar or navigation; sheet; dialog |
+| **Type and labels** | Display title (with an accent word, if the look has one); card title; eyebrow or kicker (a small label above a title); body; caption; bullets; banner or notice |
+| **Navigation** | Row with a chevron; list of rows; menu; tabs or segmented control; a title that opens a jump-to list |
+| **Input and choice** | Buttons: primary, secondary, small, text link. Icon action and compact icon action. Option card (icon, title, one line). Single-choice and multi-choice rows. Toggle row. Checkbox row. Answer tiles. Chips in a frame, with select all. Text field, single and multi-line, with a greyed example. Type-ahead. Slider or scale (least to most). Date and time pickers. Rating row |
+| **Status and progress** | Progress bar with time remaining; segmented progress; stepper or status ladder; spinner that says what is happening; done mark; badge or count; empty state; error state with retry; offline, or waiting on someone else |
+| **Time and sequence** | Timeline rail with nodes (next, later, done, locked); a strip of periods (weeks, months, a year); calendar; countdown |
+| **Grouping and density** | Fold row with a count (now, later, done); a section that folds to one row with a check; key and value rows; pill or tag; avatar or ownership mark (mine, shared, theirs) |
+| **Content** | Message bubble (something to send, or something said); quote or reflection block; thumbnail grid; media viewer; hidden or blurred content with an unlock; image placeholder |
+| **Feedback** | Snackbar, short and long; a confirmation that states the cost; a what's-new card; a permission-refused row with retry |
+
+### Pass 2 · Invent the elements only this app has
+
+Read the intake answers and the spec, and ask:
+
+- **What are the app's core objects?** A workout, a trip, a recipe, a delivery. Each gets a card or
+  row designed for it, not a generic list row.
+- **What are its key moments?** First run, a reveal, finishing something, sharing. Each gets an
+  element that marks it.
+- **What does the person send, receive, reveal or track?** Each gets its own element: a bubble, an
+  envelope, a meter.
+- **What is the one signature element that makes the app recognisable?** Design it on purpose,
+  rather than letting a default stand in for it.
+
+Name each invented element and give it the same fields as the rest: need, states, decision, place in
+code.
+
+### Then build them
+
+- **Every needed element, suggested or invented, appears in the design of record in all its states,**
+  and is built as the plan's first slice, before any feature screen. Screens are then assembled from
+  them.
+- **"Later" elements stay listed,** so a feature that needs one picks it up instead of inventing a
+  rival.
 - **Grow it on purpose.** A screen may make a new element only when nothing in the catalogue fits. It
   moves into the shared file and gets an entry once a second screen uses it.
 
