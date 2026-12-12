@@ -53,7 +53,7 @@ The phases, each with an artifact and an exit gate:
 |---|---|---|
 | 0 · Interview | audience level (Q0) + answered question set | answers played back and confirmed |
 | 1 · Spec | `docs/APP_SPEC.md` (+ ADRs, `CLAUDE.md`) | user has read and confirmed it |
-| 1b · Design | `docs/DESIGN_TOKENS.md`, mockups, a named design of record | user has seen and confirmed the design |
+| 1b · Design | `docs/DESIGN_SPEC.md`, `docs/DESIGN_TOKENS.md`, mockups, a named design of record, a UI elements catalogue | user has seen and confirmed the design |
 | 2 · Plan | `docs/IMPLEMENTATION_PLAN.md` | **user approves before any code** |
 | 3 · Implement | working code + updated docs | the platform's install-and-launch check exits 0, and a scenario covers the new path |
 | 4 · Test scenarios | `tests/README.md` (the shared harness, written first) + scenario files an agent can run | every scenario run, **zero FAILs**, every BLOCKED naming its rig gap |
@@ -73,7 +73,7 @@ written down, not a drift.
 |---|---|
 | **Any conversation with a human at all** — how much to explain, which words to use, how much to decide for them | `references/user-calibration.md` |
 | Someone asked for a new app, or a rough idea needs turning into a spec | `references/intake-interview.md` |
-| Mocking up screens, choosing a palette, generating a theme, or reviewing how the built app looks | `references/design-phase.md` |
+| Writing the design specification, mocking up screens, choosing a palette, generating a theme, naming the UI elements, designing a screen change before coding it, or reviewing how the built app looks | `references/design-phase.md` |
 | Building or changing any screen; wording, navigation, onboarding, settings, progress or sync messages; acting on the owner's feedback ("it feels clinical", "check the others"); **checking a screen before calling it done** | `references/product-ux.md` |
 | The app generates content with a model: who pays, the prompt's voice, the output contract, variety, testing without spending much | `references/ai-features.md` |
 | Running the end-to-end process; what artifact each phase produces and what "done" means; building a library | `references/lifecycle.md` |

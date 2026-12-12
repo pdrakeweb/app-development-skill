@@ -38,6 +38,7 @@ The shape that works:
   | When the task touches | Open |
   |---|---|
   | Behaviour, screens, permissions, open questions | `docs/APP_SPEC.md` (§9 open, §10 settled) |
+  | Anything on screen | `docs/DESIGN_PROCESS.md`, before code |
   | Limits, gates, clinical defaults | `docs/SAFETY.md` §3-7 |
   | Who decided what, re-opening a question | `docs/DECISIONS.md` (grep the D-number) |
   | Modules, data model, storage | `docs/ARCHITECTURE.md` §3-5 |

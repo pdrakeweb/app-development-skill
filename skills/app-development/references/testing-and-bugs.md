@@ -135,6 +135,12 @@ flakiness.
 - **Press the real control at least once per flow.** A journey that drives setup through launch
   parameters never runs the button's code path. Two bugs (above, "actions that cancel themselves")
   lived behind buttons the journey did not press.
+- **A page added at the start of a flow breaks every journey that walked the old flow.** Update the
+  script in the same change, and have it **tap past the new page only if it is there**: an upgrade check
+  sets up its data on the previous release, which doesn't have the page. Wait until either the new
+  page's button or the flow's own first page is up, tap the button only if it is the new page, and fail
+  after a timeout with a message naming both. Unit-test the script for both cases and for the failure
+  message. In the reference implementation, missing this cost two rejected integrations.
 - **A UI dump sees only the top window.** With a system sheet over the app, every check on the
   app's text fails although the app is right; the keyboard's suggestion strip and autofill
   dropdowns are never in it. Take a screenshot before concluding, and dismiss a sheet before

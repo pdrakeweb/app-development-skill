@@ -113,6 +113,10 @@ watcher:     tell each worker its outcome -> start a fixer if nobody owns a fail
 These go in `CLAUDE.md`, in the role section. Workers read them from committed `main` (§13).
 
 - **Register the work before building it,** if the pipeline batches releases (§7).
+- **Design anything on screen first,** before code, by the steps in `docs/DESIGN_PROCESS.md`
+  (`design-phase.md` §5b): read the design sources, sort the screen into now, later and done, choose
+  about three elements by name from the catalogue, build within the tokens, record the look in the
+  spec, and tell the owner which elements were chosen. **Why:** a worker can't see the screen.
 - **Fast unit tests only.** Name every test task, including modules that no default task covers
   (§13). No device or emulator tests, no release builds, no test that spends API
   credit. The device and release checks belong to the coordinator; paid tests stay with the owner.
