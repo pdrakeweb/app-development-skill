@@ -22,6 +22,7 @@ review tooling, and the commands for turning findings into device tests (e.g. fo
 - [5 · Contrast is a test, not an opinion](#5--contrast-is-a-test-not-an-opinion)
 - [5a · The UI elements catalogue](#5a--the-ui-elements-catalogue) — a suggested set, the app's own elements, built first
 - [5b · Designing each screen change](#5b--designing-each-screen-change) — the steps every feature follows before code
+- [5c · Pictures, flow openings and halos](#5c--pictures-flow-openings-and-halos) — drawn from the tokens, placed so text still reads
 - [6 · The design review](#6--the-design-review) — the council-over-screenshots method
 - [7 · Turning findings into tests](#7--turning-findings-into-tests)
 - [8 · Tooling](#8--tooling)
@@ -133,6 +134,22 @@ Show each option:
 - in the **worst realistic state** — no data yet, the longest label, an error — because that is
   where designs fail and where a mockup is cheapest to change;
 - at the **real target size**, on each device class that ships (intake Q3).
+
+### Mock up pictures from the same drawing the app will use
+
+When the app draws its own pictures (§5c), the mock-up must show what the phone will draw, not an
+approximation.
+
+- **Port the drawing one to one into SVG,** in one shared script that every mock-up page loads, with
+  the real palette tokens. A change to the drawing then changes every mock-up.
+- **Render each page to PNG at twice the size** with a headless browser (Chrome and Edge both have
+  `--headless --screenshot`), and keep the HTML and the PNG together in the mock-ups folder.
+- **Look at your own renders before the owner does, and iterate.** In the reference implementation
+  this caught four faults before anyone else saw them: a header picture so large it ran over the cards,
+  a white silhouette that became a shapeless blob, a picture under a button's words, and glows that
+  washed out the next avatar.
+- **Show placements as options, with a recommendation,** and build only what the owner picks. If the
+  session can't attach files, give the saved paths.
 
 ### Get reactions the useful way
 
@@ -261,14 +278,14 @@ invents its own toggle row, and the third invents another.
 
 | Group | Suggested elements |
 |---|---|
-| **Structure** | Page scaffold with title and back; hero or next-up card; standard card; locked card (content not open yet); section header with a hairline and at most one action; divider; bottom bar or navigation; sheet; dialog |
+| **Structure** | Page scaffold with title and back; flow opening page (§5c); hero or next-up card; standard card; locked card (content not open yet); section header with a hairline and at most one action; divider; bottom bar or navigation; sheet; dialog |
 | **Type and labels** | Display title (with an accent word, if the look has one); card title; eyebrow or kicker (a small label above a title); body; caption; bullets; banner or notice |
 | **Navigation** | Row with a chevron; list of rows; menu; tabs or segmented control; a title that opens a jump-to list |
 | **Input and choice** | Buttons: primary, secondary, small, text link. Icon action and compact icon action. Option card (icon, title, one line). Single-choice and multi-choice rows. Toggle row. Checkbox row. Answer tiles. Chips in a frame, with select all. Text field, single and multi-line, with a greyed example. Type-ahead. Slider or scale (least to most). Date and time pickers. Rating row |
 | **Status and progress** | Progress bar with time remaining; segmented progress; stepper or status ladder; spinner that says what is happening; done mark; badge or count; empty state; error state with retry; offline, or waiting on someone else |
 | **Time and sequence** | Timeline rail with nodes (next, later, done, locked); a strip of periods (weeks, months, a year); calendar; countdown |
-| **Grouping and density** | Fold row with a count (now, later, done); a section that folds to one row with a check; key and value rows; pill or tag; avatar or ownership mark (mine, shared, theirs) |
-| **Content** | Message bubble (something to send, or something said); quote or reflection block; thumbnail grid; media viewer; hidden or blurred content with an unlock; image placeholder |
+| **Grouping and density** | Fold row with a count (now, later, done); a section that folds to one row with a check; key and value rows; pill or tag; avatar or ownership mark (mine, shared, theirs), with a halo over pictures (§5c) |
+| **Content** | Message bubble (something to send, or something said); quote or reflection block; thumbnail grid; media viewer; hidden or blurred content with an unlock; image placeholder; an illustration drawn from the tokens, and its small placements beside or behind a header and in a hero card's corner (§5c) |
 | **Feedback** | Snackbar, short and long; a confirmation that states the cost; a what's-new card; a permission-refused row with retry |
 
 ### Pass 2 · Invent the elements only this app has
@@ -332,6 +349,64 @@ into `docs/DESIGN_PROCESS.md` beside the catalogue, and point to them from `CLAU
 but unstyled. The owner called it "just a bunch of lines of text collapsed together". Redone with these
 steps (a timeline rail, a small label above each item saying when, each message in a bubble, later and
 done items folded with counts), it was right in one pass.
+
+---
+
+## 5c · Pictures, flow openings and halos
+
+Owners ask for graphics: "an attractive splash page for the flows", "the logo somewhere", "smaller
+versions beside the headers". These rules come from doing that in the reference implementation.
+Each picture is an element in the catalogue (§5a), and its placement is mocked up from the same drawing
+before it is built (§3).
+
+### Draw illustrations in code, from the palette tokens
+
+- **Draw with the platform's vector canvas, coloured by role tokens** (accent, second accent, surface,
+  line, track, background), not as bitmaps. One drawing then suits every palette, light and dark.
+- **Build them from a small kit of shapes:** a soft radial glow, a dashed orbit, drifting dots, a
+  glowing orb holding the app's mark, paper cards with bars for text, sparkles.
+- **One picture per meaning, reused wherever that meaning appears:** pairing two devices, answering
+  questions, planning, recovering a lost device.
+- **They are decoration.** Hide them from screen readers; the page title says what the page is.
+- **The logo appears inside the app only.** Never on a discreet launcher icon, in notifications or in
+  the recent-apps view.
+
+### Flow opening pages
+
+A named element: the logo (mark and name) centred at the top, a picture about 230 dp or points tall,
+the flow's name as an eyebrow, a large display title, at most three short points each beside an icon,
+one primary button, and Back to leave the flow.
+
+- **Only when the flow starts from its beginning.** A flow resumed, reopened or already under way
+  opens where it was. **Never end a flow on one.** An opening page starts a flow and never stands
+  between the person and the app afterwards, which keeps it consistent with "no dead ends" and
+  "saving returns straight home".
+- **A flow that already has an intro page gets the picture on that page,** not an extra page. The page
+  right after the app's own welcome gets none.
+- **Nothing happens until the button.** A pairing code's expiry starts after "Show the code"; the
+  camera permission is asked after "Scan the code"; an expensive step starts after "Start".
+- **Put "does it show" in small pure functions** beside the screen's code, with a unit test for each
+  condition: a fresh start shows it; resumed, under way, opened on a sub-section or already attempted
+  doesn't. Keep each flow's words in one place.
+- **A new page at the start of a flow breaks the scripted journeys that walked it** (`testing-and-bugs.md` §3a).
+  Update them in the same change.
+
+### Small pictures on ordinary pages
+
+Three placements worked. In each, **a picture under text is faint, and the contrast test still wins**
+(§5).
+
+| Placement | How |
+|---|---|
+| **Behind a page's title** | Small, top right, at about half strength, fading out to the left and toward the bottom. It stops above the first card. **Why:** the first try, large and at full strength, ran into the cards and crowded the avatars |
+| **In the corner of a coloured hero card** | A see-through white version: each colour role maps to white at its own strength (accent about 40%, second accent 80%, surfaces 15%, lines 40%), so the shapes survive. Fade its inner side so it never sits under the card's words or button. It follows the card's current step. **Why:** a flat white silhouette became a shapeless blob, and unfaded it lowered the button's contrast |
+| **Beside a card title on a secondary page** | Small (about 100 by 70), in full colour |
+
+### Halos behind avatars and icons over pictures
+
+Give avatars, initials and icons that sit over a picture a soft radial halo in the page's own background
+colour, so they don't get lost in it. **Use one halo behind the whole group,** not one per circle:
+separate glows washed out the neighbouring circle where they overlapped.
 
 ---
 
