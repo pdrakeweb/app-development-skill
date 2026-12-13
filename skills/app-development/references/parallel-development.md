@@ -119,8 +119,8 @@ These go in `CLAUDE.md`, in the role section. Workers read them from committed `
   (`design-phase.md` §5b): read the design sources, sort the screen into now, later and done, choose
   about three elements by name from the catalogue, build within the tokens, record the look in the
   spec, and tell the owner which elements were chosen. **Why:** a worker can't see the screen.
-- **Fast unit tests only.** Name every test task, including modules that no default task covers
-  (§13). No device or emulator tests, no release builds, no test that spends API
+- **Fast unit tests only,** through the project's test wrapper (`context-economy.md` §3). Name every
+  test task, including modules that no default task covers (§13). No device or emulator tests, no release builds, no test that spends API
   credit. The device and release checks belong to the coordinator; paid tests stay with the owner.
 - **Keep edits to shared files minimal:** the dependency and version manifest, the root and app build
   files, settings, shared build properties, the app manifest. Touch one only when the feature can't
