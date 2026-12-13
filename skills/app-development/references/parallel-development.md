@@ -14,6 +14,7 @@ file is the pattern.
 
 **Contents:** [1 · When to use it](#1--when-to-use-it-and-when-not) ·
 [2 · The roles](#2--the-roles) · [3 · Feature Worker rules](#3--feature-worker-rules) ·
+[3a · Dispatching work from the coordinator](#3a--dispatching-work-from-the-coordinator) ·
 [4 · The coordinator runbook](#4--the-coordinator-runbook) ·
 [5 · The change-aware suite](#5--the-change-aware-integration-suite) ·
 [6 · The watcher](#6--the-watcher) ·
@@ -75,6 +76,7 @@ than they can keep track of.
 | The settle time (§7) | Tests, and a replay of two days of arrivals. **No release has waited for it yet** |
 | Building the release once, and smoke-testing that build (§5) | Eight real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
 | The scripted full journey on minor and major releases (§4) | Five real runs of 18 to 21 minutes on two emulated phones. Three passed; two failed at the same upgrade step, on a screen the batch had added. **Its plan rule and its fake-device tests (§5) came from an audit that found weak checks by reading, not from a failing run** |
+| Dispatching work from the coordinator (§3a) | Tests of the sizing rules only (13 cases). **Not yet run through a real dispatch** |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). **Not yet proven in production** |
 
 ---
@@ -161,6 +163,52 @@ its next commits slipping into the release. A tag names one tested commit, so th
 
 **Moving to this from `ready/` branches:** accept both while older checkouts exist, and let the tag
 win. Workers follow the `CLAUDE.md` and scripts of the `main` they branched from.
+
+---
+
+## 3a · Dispatching work from the coordinator
+
+The owner can hand a feature request to the coordinator instead of opening a worker themselves. The
+coordinator still builds nothing: it **sizes the request and starts one worker session for it**, so a
+small change stays cheap and a risky one gets care. Make it a slash command with a small script behind it.
+
+1. **Size it with rules in a script,** not a judgement each time: the owner's words in; a tier (light,
+   standard, deep), a model, an effort and the reasons out. Keep the rules in one file with tests. The
+   coordinator may overrule the script, and says so in one line.
+   - **Protected areas raise the model:** anything an invariant covers, the data format and upgrades,
+     sync and encryption, the AI prompt. Never run those below the middle tier.
+   - **Width alone raises the effort, not the model.** A big layout job is long, not subtle. Next to a
+     protected area it is both.
+   - **A look-only change to a protected area stays in the middle tier.** How the album looks is not
+     what it protects.
+   - **Words and layout only** is the light tier. In an app with invariants, even that gets the middle
+     model, at low effort: the cheapest model is for mechanical work with no judgement in it.
+2. **Check usage first.** Near the plan's limit (85% of either window), start the work as `can-wait` and
+   say why. At the limit, don't start; tell the owner when it resets.
+3. **Check what is already running** (`work.ps1 list`). If a worker is on the same area, send the
+   request to that session rather than start a second one that would conflict.
+4. **Start the session** in a fresh worktree, with the model and effort from step 1. The brief is
+   self-contained: the request in the owner's words and what it means in two sentences at most, where
+   to look first in the spec and the intent docs, what done looks like with the invariants it must
+   keep by name, and **the Feature Worker rules by pointer, not copy** ("follow the Feature Worker rules
+   in `CLAUDE.md`"). **Why:** a copy goes stale the next time the rules change.
+5. **Report in two lines:** the session as a link (§8), and the tier, model and effort with the reason.
+   Don't wait for the worker: its branch comes through the queue like any other.
+
+- **The session tool starts only the coordinator's own model family or a cheaper one,** at an effort
+  no higher than the coordinator's. A coordinator on a mid-tier model can't start a top-tier session.
+  **When the plan needs more than the coordinator has, stop before starting anything and ask the
+  owner,** in one question with three answers:
+  1. **"I'll switch the coordinator to the stronger model."** Wait, then plan again without the cap.
+  2. **"Run it on the cheaper model."** Go ahead, and say in the brief that the owner chose it.
+  3. **"I'll start it myself."** Write the finished brief to a file, give its path, and stop.
+
+  **Never fall back to the cheaper model on your own.** If the owner is away, hold the request and say
+  it is waiting on the model choice. **Why:** a quiet downgrade on the riskiest work is the one
+  outcome the sizing exists to prevent.
+- **Calibrate from actuals, don't guess.** When a dispatched branch is queued or released, compare its
+  real minutes (§7) with what its tier implied. If light work keeps running long, or deep work finishes
+  fast, change the rules and their test, not the habit.
 
 ---
 
@@ -434,6 +482,9 @@ work.ps1 release-now             # release everything queued, without waiting
   - The watcher multiplies estimates by the median actual/estimated ratio of the last 10, from 3
     samples on, kept within 0.5 to 3. Replayed over those 19, that cut the average miss from 12.8
     minutes to 4.7. A floor of 0.2 did no better than 0.5.
+- **A branch renamed after `start` leaves its registration behind,** shown as in progress for good.
+  Register after naming the branch, and have the watcher drop a registration whose branch no longer
+  exists. (A known gap in the reference implementation: not fixed yet.)
 - **Urgency comes from the owner's words, never the worker's opinion.** Put example phrases in
   `CLAUDE.md`: "I need this now" or "hotfix" is `asap`; "no rush" or "whenever" is `can-wait`;
   anything else is `normal`. **Why:** only the owner knows who is waiting for it.
@@ -725,6 +776,11 @@ owner kept losing it.
 - **The address in the watcher's own log** at every start. That log is git-ignored too.
 - **Judge by the page, not the shortcut.** The shortcut stays behind when the watcher stops. If the
   page doesn't load, the watcher isn't running.
+
+**A redo replaces its rejected branch on the board.** A fix often comes back under a new name (`-2`).
+Record which branch it replaces, and clear the original's "needs a fix" card when the redo lands.
+**Why:** otherwise the card stays after the work has shipped. (A known gap in the reference
+implementation: not fixed yet.)
 
 **It forecasts releases:** "Next release: v1.4.2, about 11:41, with 2 changes", and on every card the
 version it is expected in, beside its state ("held to share a release", "waiting for this run",
