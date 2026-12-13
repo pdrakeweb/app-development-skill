@@ -208,6 +208,19 @@ small change stays cheap and a risky one gets care. Make it a slash command with
    the Feature Worker rules in `CLAUDE.md`"). **Why:** a copy goes stale the next time the rules
    change. A reused session's brief adds one line: this is a fresh request, separate from its last
    change, so register it with `work.ps1 start`.
+   - **Title it `worker: <summary>`,** the summary in 5 to 7 words in the style of a `work.ps1`
+     summary. Start a new session with that title, and make the brief's first line tell the worker to
+     rename itself to it (in the desktop app, `set_session_title`). **Why:** a reused session still
+     carries its last task's name, and the owner finds work by title.
+   - **Questions go to a council first.** Before asking the owner, the worker convenes the `council`
+     skill (the classic panel for a simple question; `user-calibration.md` §11) and acts on a high or
+     medium confidence verdict, saying in one line what it decided. It asks the owner when confidence
+     is low, when the question is the owner's taste or the owner's decision, or whenever it would
+     rather ask: asking is always welcome. It asks with the question tool (`AskUserQuestion`), never
+     with questions written into a message. **Why:** the owner is often elsewhere when dispatched work
+     runs, and a council answers in minutes. A question asked with the tool shows as waiting for an
+     answer; one written into a message doesn't. A council informs a decision but never makes the
+     owner's.
 5. **Log it, then report in a fixed shape.** Append a row to a dispatch log in the pipeline's state
    folder: time, request, session, branch, tier, model, effort and the expected minutes. Then report:
 
