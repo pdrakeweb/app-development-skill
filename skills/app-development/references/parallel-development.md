@@ -76,7 +76,7 @@ than they can keep track of.
 | The settle time (§7) | Tests, and a replay of two days of arrivals. **No release has waited for it yet** |
 | Building the release once, and smoke-testing that build (§5) | Eight real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
 | The scripted full journey on minor and major releases (§4) | Five real runs of 18 to 21 minutes on two emulated phones. Three passed; two failed at the same upgrade step, on a screen the batch had added. **Its plan rule and its fake-device tests (§5) came from an audit that found weak checks by reading, not from a failing run** |
-| Dispatching work from the coordinator (§3a) | Tests of the sizing rules only (13 cases). **Not yet run through a real dispatch, so reusing an idle session hasn't happened either** |
+| Dispatching work from the coordinator (§3a) | Tests of the sizing rules (13 cases), and one real dispatch: an ordinary feature change sized to the middle tier, sent to an idle session that had last worked on the same screens rather than a new one. **One run; the model-and-effort fit couldn't be checked from the tools** |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). **Not yet proven in production** |
 
 ---
@@ -196,7 +196,9 @@ small change stays cheap and a risky one gets care. Make it a slash command with
    says so), whose context is 60% full or more or holds unrelated work, that is a Remote Control
    bridge session (§11), that has a queued branch the watcher hasn't reported on yet, or that the owner
    is typing in. Among several, prefer the one whose last work touched the same area, then the one
-   idle longest. **Why:** a session that already has the area's files in context starts faster and
+   idle longest. Where the session tools don't report a session's model and effort, the fit can't be
+   checked from them: use what you set if you started it, and for one the owner started, say in your
+   report that you assumed its default was high enough, so the owner can correct it. **Why:** a session that already has the area's files in context starts faster and
    costs less than a fresh one reading them again.
 4. **Start or brief the session** (a new one in a fresh worktree, with the model and effort from step
    1). The brief is self-contained: the request in the owner's words and what it means in two
