@@ -76,7 +76,7 @@ than they can keep track of.
 | The settle time (§7) | Tests, and a replay of two days of arrivals. **No release has waited for it yet** |
 | Building the release once, and smoke-testing that build (§5) | Eight real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
 | The scripted full journey on minor and major releases (§4) | Five real runs of 18 to 21 minutes on two emulated phones. Three passed; two failed at the same upgrade step, on a screen the batch had added. **Its plan rule and its fake-device tests (§5) came from an audit that found weak checks by reading, not from a failing run** |
-| Dispatching work from the coordinator (§3a) | Tests of the sizing rules. **Not yet calibrated against real dispatches** |
+| Dispatching work from the coordinator (§3a) | Tests of the sizing rules only (13 cases). **Not yet run through a real dispatch** |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). **Not yet proven in production** |
 
 ---
@@ -179,6 +179,8 @@ small change stays cheap and a risky one gets care. Make it a slash command with
      sync and encryption, the AI prompt. Never run those below the middle tier.
    - **Width alone raises the effort, not the model.** A big layout job is long, not subtle. Next to a
      protected area it is both.
+   - **A look-only change to a protected area stays in the middle tier.** How the album looks is not
+     what it protects.
    - **Words and layout only** is the light tier. In an app with invariants, even that gets the middle
      model, at low effort: the cheapest model is for mechanical work with no judgement in it.
 2. **Check usage first.** Near the plan's limit (85% of either window), start the work as `can-wait` and
@@ -193,10 +195,17 @@ small change stays cheap and a risky one gets care. Make it a slash command with
 5. **Report in two lines:** the session as a link (§8), and the tier, model and effort with the reason.
    Don't wait for the worker: its branch comes through the queue like any other.
 
-- **The session tool starts only the coordinator's own model or a cheaper one.** A coordinator on a
-  mid-tier model can't start a top-tier session. The script caps the model there, raises the effort
-  instead, and the coordinator tells the owner once that deep work would get a stronger model from a
-  stronger coordinator.
+- **The session tool starts only the coordinator's own model family or a cheaper one,** at an effort
+  no higher than the coordinator's. A coordinator on a mid-tier model can't start a top-tier session.
+  **When the plan needs more than the coordinator has, stop before starting anything and ask the
+  owner,** in one question with three answers:
+  1. **"I'll switch the coordinator to the stronger model."** Wait, then plan again without the cap.
+  2. **"Run it on the cheaper model."** Go ahead, and say in the brief that the owner chose it.
+  3. **"I'll start it myself."** Write the finished brief to a file, give its path, and stop.
+
+  **Never fall back to the cheaper model on your own.** If the owner is away, hold the request and say
+  it is waiting on the model choice. **Why:** a quiet downgrade on the riskiest work is the one
+  outcome the sizing exists to prevent.
 - **Calibrate from actuals, don't guess.** When a dispatched branch is queued or released, compare its
   real minutes (§7) with what its tier implied. If light work keeps running long, or deep work finishes
   fast, change the rules and their test, not the habit.
