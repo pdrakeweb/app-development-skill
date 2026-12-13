@@ -2,7 +2,8 @@
 
 How to set a project up so that sessions and subagents read what the task needs and nothing else.
 Three levers account for nearly all of the avoidable cost in an app project: what loads on every
-session (§1), what the file tools can wander into (§2), and what build tools print (§3). §4 covers
+session (§1), with how the big documents are read (§1a, §1b), what the file tools can wander into
+(§2), and what build and test tools print (§3). §4 covers
 subagents, §5 retrofits an existing repository, §6 says how to check that it worked.
 
 Everything here keeps the full information one step away. Nothing is deleted; it is moved out of
@@ -55,7 +56,50 @@ The shape that works:
   and §6 sends an agent past the part it needed. List the headings (`grep '^## '`) before writing
   the row, and again when a doc is restructured.
 
+- **Keep one role's material out of everyone's file.** With parallel workers (`parallel-development.md`),
+  the coordinator's runbook, watcher notes and release steps belong in its own command file, which
+  only the coordinator opens. Every worker otherwise carries them on every turn. (Not yet measured.)
+
 Write the index when `CLAUDE.md` is first written (Phase 1), and re-check it at handoff (Phase 7).
+
+## 1a. Read big documents by section
+
+A design spec past about 50 KB costs more than the work it informs when read whole, and agents read
+it whole before every behaviour change. In the reference implementation three design documents came to
+330 KB, about 85K tokens, paid again by every worker.
+
+**Give the project a small doc reader** with three modes:
+
+- **Outline:** the file's headings with their line numbers.
+- **Section:** one section, by heading text, capped at 150 lines.
+- **Find:** a regular expression across a folder, each hit with its file, heading and line number,
+  capped at 40 hits.
+
+The rule for `CLAUDE.md`: **never read a big document whole.** Outline, then the section, then a
+`Read` with an offset and limit if more is needed. For code: search first, read line ranges, and give
+a wide "where is X" search to a read-only subagent so only its answer comes back.
+
+## 1b. Condense a living document, and archive the rest
+
+**Once a design document or decisions log passes about 60 KB, condense it** into a live copy that
+states the current rules and decisions, and move the full text to an archive.
+
+- **Keep every heading and number.** Other documents link to section numbers.
+- **State what is true now.** One line per owner decision. Drop what was asked, the reasoning and the
+  history.
+- **Move the original of each condensed section, word for word, into `docs/archive/<name>.md`,** with a
+  README saying what it is. End each condensed section with a pointer: "Detail, only if the above isn't
+  enough: `docs/archive/<name>.md` §N".
+- **Make it lossless by construction.** A script assembles the archive from the source's line ranges,
+  so nothing is retyped. Only the summaries are written, by subagents in parallel, one slice each.
+- **The rules, in `CLAUDE.md`:** read the archive only when the live section doesn't answer, one
+  section at a time; the live copy wins on a conflict; new decisions go in the live copy only.
+
+In the reference implementation this took an architecture document from 113 KB to 89 KB and a decisions
+log from 84 KB to 58 KB. The subagents were cautious and kept 55 to 65% of each slice. **Give them a
+target in the brief:** "15 to 25% of the original, but every decision the owner made survives as one
+line".
+
 
 ## 2. Keep the file tools out of build output
 
@@ -96,8 +140,33 @@ assertion and first frames, and the build tool's own "what went wrong" block. It
 success. It leaves short output alone, and leaves everything alone when it does not recognise what it
 was given. It gives a way to see one run unfiltered, and prints the path of the full log.
 
+### A test wrapper reads the test reports, not the console
+
+Give the unit tests a wrapper of their own. It runs them quietly, writes the full log to a file, reads
+the test framework's report files, and prints:
+
+- **On success, one line:** `PASS 1022 tests (3 skipped) in 30s`.
+- **On failure, only the failures:** each failing test as `Class.method`, its message and up to four
+  stack frames from the app's own code, at most 15 tests, plus any compile errors.
+- **Exit codes:** 0 passed, 1 tests failed, 2 the build failed. Options to pick a module, filter tests
+  by name, and force a rerun.
+
+**Why:** the counts come from the reports, so they are exact, and a green run is one line. In the
+reference implementation a green run otherwise printed about 3 KB of task lines every time, and a
+failure printed stack traces without limit. Measured: about 750 tokens saved per green run, and 2,000
+to 5,000 per failing one.
+
+### A quiet wrapper for everything else
+
+One more script runs any other noisy command (another language's tests, a linter, a generator): the
+full output to a log file, a one-line verdict on success, only the error lines on failure. In
+PowerShell, **pass the command through `$args`, not a `param` block**, or the wrapper takes the
+command's own flags (`python -I`, say) as its own parameters.
+
 Rules that go in the generated `CLAUDE.md` (the platform skill's bootstrapping reference holds the
 block):
+
+- Run tests through the test wrapper. Never run the raw test task and read its output.
 
 - Fix from the printed failure. For more, grep the saved log with a narrow pattern, or read it
   with an offset and limit. Do not re-run a build to "see more".
@@ -128,7 +197,8 @@ In this order; each step is independently useful and takes minutes.
 2. **Tier the read-first list** (§1). Keep the invariants where they are.
 3. **Add the deny rules** (§2), after the `git ls-files` check.
 4. **Filter build output** (§3): install the platform skill's filter, or copy its wrapper in and
-   add the tool-output block to `CLAUDE.md`.
+   add the tool-output block to `CLAUDE.md`. Add the test wrapper and the quiet wrapper.
+   Then add the doc reader (§1a), and condense any living document past about 60 KB (§1b).
 5. **Fix the handoff docs.** A handoff file with its own "read these seven documents in order"
    list undoes step 2 for the session that reads it. Point it at the index instead.
 6. **Check** (§6), then commit `CLAUDE.md` and `.claude/` together so the next clone has both.
@@ -141,6 +211,11 @@ In this order; each step is independently useful and takes minutes.
   or the wrapper's prefix should lead it, and be a few dozen lines.
 - **A failure still reads as a failure:** plant a compile error, build, and confirm the file, line
   and message are all in what came back. Remove it.
+- **Test wrapper:** make one test fail on purpose. The wrapper should print that test's name and
+  message, and exit 1. Break the build and it should exit 2. Fix both, and it should print one PASS
+  line with the right count.
+- **Archive:** check that each archived section is the source's text, word for word (diff the line
+  ranges), and that every heading of the original is still in the live copy.
 - **Read-first:** start a fresh session, ask it what it read before answering, and compare with
   the index.
 
