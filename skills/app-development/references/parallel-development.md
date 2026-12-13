@@ -76,7 +76,7 @@ than they can keep track of.
 | The settle time (§7) | Tests, and a replay of two days of arrivals. **No release has waited for it yet** |
 | Building the release once, and smoke-testing that build (§5) | Eight real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
 | The scripted full journey on minor and major releases (§4) | Five real runs of 18 to 21 minutes on two emulated phones. Three passed; two failed at the same upgrade step, on a screen the batch had added. **Its plan rule and its fake-device tests (§5) came from an audit that found weak checks by reading, not from a failing run** |
-| Dispatching work from the coordinator (§3a) | Tests of the sizing rules only (13 cases). **Not yet run through a real dispatch** |
+| Dispatching work from the coordinator (§3a) | Tests of the sizing rules (13 cases), and one real dispatch: an ordinary feature change sized to the middle tier, sent to an idle session that had last worked on the same screens rather than a new one. **One run; the model-and-effort fit couldn't be checked from the tools** |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). **Not yet proven in production** |
 
 ---
@@ -91,6 +91,11 @@ session reads before anything else ("Your role: check this first").
 | A worktree under `.claude/worktrees/` | **Feature Worker** | One branch per change. Fast tests, a rebase, one queue command, then free for the next change |
 | The repository root | **Release Coordinator** | `main`, the version, tags and releases. Integrating is one slash command |
 | Started by another session (the Agent tool), anywhere | **Subagent** | Only the task it was given. Never a worker, even inside a worktree; never queues anything |
+
+**Titles say the role.** The coordinator session is always titled `coordinator: <project name>`: it
+renames itself (in the desktop app, `set_session_title`) when it starts, or when it finds its title is
+something else. A worker is `worker: <summary>` (§3a). **Why:** the owner picks sessions from a list by
+title, and a session keeps its last title when it is reused.
 
 **The queue is a set of tags.** A worker signals "ready" by tagging the commit it tested
 `ready/<branch>` on origin, through a script (§3). The watcher picks which go next, oldest first; the
@@ -185,15 +190,60 @@ small change stays cheap and a risky one gets care. Make it a slash command with
      model, at low effort: the cheapest model is for mechanical work with no judgement in it.
 2. **Check usage first.** Near the plan's limit (85% of either window), start the work as `can-wait` and
    say why. At the limit, don't start; tell the owner when it resets.
-3. **Check what is already running** (`work.ps1 list`). If a worker is on the same area, send the
-   request to that session rather than start a second one that would conflict.
-4. **Start the session** in a fresh worktree, with the model and effort from step 1. The brief is
-   self-contained: the request in the owner's words and what it means in two sentences at most, where
-   to look first in the spec and the intent docs, what done looks like with the invariants it must
-   keep by name, and **the Feature Worker rules by pointer, not copy** ("follow the Feature Worker rules
-   in `CLAUDE.md`"). **Why:** a copy goes stale the next time the rules change.
-5. **Report in two lines:** the session as a link (§8), and the tier, model and effort with the reason.
-   Don't wait for the worker: its branch comes through the queue like any other.
+3. **Reuse before you start a new session,** in this order:
+   1. **A worker busy in the same area** gets the request by message (`work.ps1 list` shows who is on
+      what). A second session there would conflict.
+   2. **An idle session** gets it next: its last turn has ended, it has nothing registered, its
+      worktree is clean on a fresh branch with nothing ahead of `main`, and it isn't archived.
+   3. **Only then start a new one.**
+
+   Skip a candidate whose model or effort is below what step 1 chose (don't raise it unless the owner
+   says so), whose context is 60% full or more or holds unrelated work, that is a Remote Control
+   bridge session (§11), that has a queued branch the watcher hasn't reported on yet, or that the owner
+   is typing in. Among several, prefer the one whose last work touched the same area, then the one
+   idle longest. Where the session tools don't report a session's model and effort, the fit can't be
+   checked from them: use what you set if you started it, and for one the owner started, say in your
+   report that you assumed its default was high enough, so the owner can correct it. **Why:** a
+   session that already has the area's files in context starts faster and costs less than a fresh one
+   reading them again.
+4. **Start or brief the session** (a new one in a fresh worktree, with the model and effort from step
+   1). The brief is self-contained: the request in the owner's words and what it means in two
+   sentences at most, where to look first in the spec and the intent docs, what done looks like with
+   the invariants it must keep by name, and **the Feature Worker rules by pointer, not copy** ("follow
+   the Feature Worker rules in `CLAUDE.md`"). **Why:** a copy goes stale the next time the rules
+   change. A reused session's brief adds one line: this is a fresh request, separate from its last
+   change, so register it with `work.ps1 start`.
+   - **Title it `worker: <summary>`,** the summary in 5 to 7 words in the style of a `work.ps1`
+     summary. Start a new session with that title, and make the brief's first line tell the worker to
+     rename itself to it (in the desktop app, `set_session_title`). **Why:** a reused session still
+     carries its last task's name, and the owner finds work by title.
+   - **Questions go to a council first.** Before asking the owner, the worker convenes the `council`
+     skill (the classic panel for a simple question; `user-calibration.md` §11) and acts on a high or
+     medium confidence verdict, saying in one line what it decided. It asks the owner when confidence
+     is low, when the question is the owner's taste or the owner's decision, or whenever it would
+     rather ask: asking is always welcome. It asks with the question tool (`AskUserQuestion`), never
+     with questions written into a message. **Why:** the owner is often elsewhere when dispatched work
+     runs, and a council answers in minutes. A question asked with the tool shows as waiting for an
+     answer; one written into a message doesn't. A council informs a decision but never makes the
+     owner's.
+5. **Log it, then report in a fixed shape.** Append a row to a dispatch log in the pipeline's state
+   folder: time, request, session, branch, tier, model, effort and the expected minutes. Then report:
+
+   ```
+   **Dispatched:** <the request>
+   - Where: <session link (§8)>, new or reused, and why
+   - Runs on: <model>, <effort>, <tier>, and the reason ("assumed: owner-started default" if unverified)
+   - Expect: queued in about <median> min, 4 in 5 within <80th percentile>, then the next release batch
+   - Urgency: <asap | normal | can-wait>, and why
+   - Watch: <board link (§10)>
+   ```
+
+   **Expected times are computed, not guessed:** the median and 80th percentile of the actual minutes
+   of the last 40 queued branches (§7). Once 5 dispatches of the same tier have actual times, joined to
+   the log by branch, use only those. The worker's own estimate, when it registers, replaces this one
+   on the board. Don't wait for the worker: its branch comes through the queue like any other. **Why:**
+   the owner asked for the work and wants to know where it went and when it lands, the same way every
+   time; the log is what lets the estimate learn each tier's real times.
 
 - **The session tool starts only the coordinator's own model family or a cheaper one,** at an effort
   no higher than the coordinator's. A coordinator on a mid-tier model can't start a top-tier session.
@@ -207,7 +257,7 @@ small change stays cheap and a risky one gets care. Make it a slash command with
   it is waiting on the model choice. **Why:** a quiet downgrade on the riskiest work is the one
   outcome the sizing exists to prevent.
 - **Calibrate from actuals, don't guess.** When a dispatched branch is queued or released, compare its
-  real minutes (§7) with what its tier implied. If light work keeps running long, or deep work finishes
+  real minutes (§7), joined through the dispatch log, with what its tier implied. If light work keeps running long, or deep work finishes
   fast, change the rules and their test, not the habit.
 
 ---
