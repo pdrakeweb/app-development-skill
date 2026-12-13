@@ -76,7 +76,7 @@ than they can keep track of.
 | The settle time (§7) | Tests, and a replay of two days of arrivals. **No release has waited for it yet** |
 | Building the release once, and smoke-testing that build (§5) | Eight real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
 | The scripted full journey on minor and major releases (§4) | Five real runs of 18 to 21 minutes on two emulated phones. Three passed; two failed at the same upgrade step, on a screen the batch had added. **Its plan rule and its fake-device tests (§5) came from an audit that found weak checks by reading, not from a failing run** |
-| Dispatching work from the coordinator (§3a) | Tests of the sizing rules only (13 cases). **Not yet run through a real dispatch** |
+| Dispatching work from the coordinator (§3a) | Tests of the sizing rules only (13 cases). **Not yet run through a real dispatch, so reusing an idle session hasn't happened either** |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). **Not yet proven in production** |
 
 ---
@@ -185,13 +185,26 @@ small change stays cheap and a risky one gets care. Make it a slash command with
      model, at low effort: the cheapest model is for mechanical work with no judgement in it.
 2. **Check usage first.** Near the plan's limit (85% of either window), start the work as `can-wait` and
    say why. At the limit, don't start; tell the owner when it resets.
-3. **Check what is already running** (`work.ps1 list`). If a worker is on the same area, send the
-   request to that session rather than start a second one that would conflict.
-4. **Start the session** in a fresh worktree, with the model and effort from step 1. The brief is
-   self-contained: the request in the owner's words and what it means in two sentences at most, where
-   to look first in the spec and the intent docs, what done looks like with the invariants it must
-   keep by name, and **the Feature Worker rules by pointer, not copy** ("follow the Feature Worker rules
-   in `CLAUDE.md`"). **Why:** a copy goes stale the next time the rules change.
+3. **Reuse before you start a new session,** in this order:
+   1. **A worker busy in the same area** gets the request by message (`work.ps1 list` shows who is on
+      what). A second session there would conflict.
+   2. **An idle session** gets it next: its last turn has ended, it has nothing registered, its
+      worktree is clean on a fresh branch with nothing ahead of `main`, and it isn't archived.
+   3. **Only then start a new one.**
+
+   Skip a candidate whose model or effort is below what step 1 chose (don't raise it unless the owner
+   says so), whose context is 60% full or more or holds unrelated work, that is a Remote Control
+   bridge session (§11), that has a queued branch the watcher hasn't reported on yet, or that the owner
+   is typing in. Among several, prefer the one whose last work touched the same area, then the one
+   idle longest. **Why:** a session that already has the area's files in context starts faster and
+   costs less than a fresh one reading them again.
+4. **Start or brief the session** (a new one in a fresh worktree, with the model and effort from step
+   1). The brief is self-contained: the request in the owner's words and what it means in two
+   sentences at most, where to look first in the spec and the intent docs, what done looks like with
+   the invariants it must keep by name, and **the Feature Worker rules by pointer, not copy** ("follow
+   the Feature Worker rules in `CLAUDE.md`"). **Why:** a copy goes stale the next time the rules
+   change. A reused session's brief adds one line: this is a fresh request, separate from its last
+   change, so register it with `work.ps1 start`.
 5. **Report in two lines:** the session as a link (§8), and the tier, model and effort with the reason.
    Don't wait for the worker: its branch comes through the queue like any other.
 
