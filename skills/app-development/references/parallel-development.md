@@ -198,8 +198,9 @@ small change stays cheap and a risky one gets care. Make it a slash command with
    is typing in. Among several, prefer the one whose last work touched the same area, then the one
    idle longest. Where the session tools don't report a session's model and effort, the fit can't be
    checked from them: use what you set if you started it, and for one the owner started, say in your
-   report that you assumed its default was high enough, so the owner can correct it. **Why:** a session that already has the area's files in context starts faster and
-   costs less than a fresh one reading them again.
+   report that you assumed its default was high enough, so the owner can correct it. **Why:** a
+   session that already has the area's files in context starts faster and costs less than a fresh one
+   reading them again.
 4. **Start or brief the session** (a new one in a fresh worktree, with the model and effort from step
    1). The brief is self-contained: the request in the owner's words and what it means in two
    sentences at most, where to look first in the spec and the intent docs, what done looks like with
@@ -207,8 +208,24 @@ small change stays cheap and a risky one gets care. Make it a slash command with
    the Feature Worker rules in `CLAUDE.md`"). **Why:** a copy goes stale the next time the rules
    change. A reused session's brief adds one line: this is a fresh request, separate from its last
    change, so register it with `work.ps1 start`.
-5. **Report in two lines:** the session as a link (§8), and the tier, model and effort with the reason.
-   Don't wait for the worker: its branch comes through the queue like any other.
+5. **Log it, then report in a fixed shape.** Append a row to a dispatch log in the pipeline's state
+   folder: time, request, session, branch, tier, model, effort and the expected minutes. Then report:
+
+   ```
+   **Dispatched:** <the request>
+   - Where: <session link (§8)>, new or reused, and why
+   - Runs on: <model>, <effort>, <tier>, and the reason ("assumed: owner-started default" if unverified)
+   - Expect: queued in about <median> min, 4 in 5 within <80th percentile>, then the next release batch
+   - Urgency: <asap | normal | can-wait>, and why
+   - Watch: <board link (§10)>
+   ```
+
+   **Expected times are computed, not guessed:** the median and 80th percentile of the actual minutes
+   of the last 40 queued branches (§7). Once 5 dispatches of the same tier have actual times, joined to
+   the log by branch, use only those. The worker's own estimate, when it registers, replaces this one
+   on the board. Don't wait for the worker: its branch comes through the queue like any other. **Why:**
+   the owner asked for the work and wants to know where it went and when it lands, the same way every
+   time; the log is what lets the estimate learn each tier's real times.
 
 - **The session tool starts only the coordinator's own model family or a cheaper one,** at an effort
   no higher than the coordinator's. A coordinator on a mid-tier model can't start a top-tier session.
@@ -222,7 +239,7 @@ small change stays cheap and a risky one gets care. Make it a slash command with
   it is waiting on the model choice. **Why:** a quiet downgrade on the riskiest work is the one
   outcome the sizing exists to prevent.
 - **Calibrate from actuals, don't guess.** When a dispatched branch is queued or released, compare its
-  real minutes (§7) with what its tier implied. If light work keeps running long, or deep work finishes
+  real minutes (§7), joined through the dispatch log, with what its tier implied. If light work keeps running long, or deep work finishes
   fast, change the rules and their test, not the habit.
 
 ---
