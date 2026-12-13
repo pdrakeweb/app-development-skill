@@ -92,6 +92,11 @@ session reads before anything else ("Your role: check this first").
 | The repository root | **Release Coordinator** | `main`, the version, tags and releases. Integrating is one slash command |
 | Started by another session (the Agent tool), anywhere | **Subagent** | Only the task it was given. Never a worker, even inside a worktree; never queues anything |
 
+**Titles say the role.** The coordinator session is always titled `coordinator: <project name>`: it
+renames itself (in the desktop app, `set_session_title`) when it starts, or when it finds its title is
+something else. A worker is `worker: <summary>` (§3a). **Why:** the owner picks sessions from a list by
+title, and a session keeps its last title when it is reused.
+
 **The queue is a set of tags.** A worker signals "ready" by tagging the commit it tested
 `ready/<branch>` on origin, through a script (§3). The watcher picks which go next, oldest first; the
 coordinator takes exactly those commits.
