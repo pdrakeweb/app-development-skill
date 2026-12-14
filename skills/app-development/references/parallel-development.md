@@ -190,12 +190,12 @@ small change stays cheap and a risky one gets care. Make it a slash command with
      model, at low effort: the cheapest model is for mechanical work with no judgement in it.
 2. **Check usage first.** Near the plan's limit (85% of either window), start the work as `can-wait` and
    say why. At the limit, don't start; tell the owner when it resets.
-3. **Reuse before you start a new session,** in this order:
-   1. **A worker busy in the same area** gets the request by message (`work.ps1 list` shows who is on
-      what). A second session there would conflict.
-   2. **An idle session** gets it next: its last turn has ended, it has nothing registered, its
-      worktree is clean on a fresh branch with nothing ahead of `main`, and it isn't archived.
-   3. **Only then start a new one.**
+3. **Reuse an idle session before you start a new one.** A session qualifies when its last turn has
+   ended, it has nothing registered, its worktree is clean on a fresh branch with nothing ahead of
+   `main`, and it isn't archived. If none qualifies, start a new one. **A busy session never takes a
+   new request, even in the same area.** When a live worker is on the same screen or files
+   (`work.ps1 list` shows who is on what), say so in the report, and put it in the new brief: that
+   worker's branch, keep to your own part, rebase before queueing.
 
    Skip a candidate whose model or effort is below what step 1 chose (don't raise it unless the owner
    says so), whose context is 60% full or more or holds unrelated work, that is a Remote Control
@@ -209,9 +209,9 @@ small change stays cheap and a risky one gets care. Make it a slash command with
 4. **Start or brief the session** (a new one in a fresh worktree, with the model and effort from step
    1). The brief is self-contained: the request in the owner's words and what it means in two
    sentences at most, where to look first in the spec and the intent docs, what done looks like with
-   the invariants it must keep by name, and **the Feature Worker rules by pointer, not copy** ("follow
-   the Feature Worker rules in `CLAUDE.md`"). **Why:** a copy goes stale the next time the rules
-   change. A reused session's brief adds one line: this is a fresh request, separate from its last
+   the invariants it must keep by name, any live worker on the same files (step 3), and **the
+   Feature Worker rules by pointer, not copy** ("follow the Feature Worker rules in `CLAUDE.md`").
+   **Why:** a copy goes stale the next time the rules change. A reused session's brief adds one line: this is a fresh request, separate from its last
    change, so register it with `work.ps1 start`.
    - **Title it `worker: <summary>`,** the summary in 5 to 7 words in the style of a `work.ps1`
      summary. Start a new session with that title, and make the brief's first line tell the worker to
