@@ -75,6 +75,7 @@ written down, not a drift.
 | Someone asked for a new app, or a rough idea needs turning into a spec | `references/intake-interview.md` |
 | Writing the design specification, mocking up screens, choosing a palette, generating a theme, naming the UI elements, designing a screen change before coding it, or reviewing how the built app looks | `references/design-phase.md` |
 | Building or changing any screen; wording, navigation, onboarding, settings, progress or sync messages; acting on the owner's feedback ("it feels clinical", "check the others"); **checking a screen before calling it done** | `references/product-ux.md` |
+| Bringing people back or marking progress: rewards, celebrations, streaks, reminders, looking forward and back, and what the research says backfires | `references/engagement.md` |
 | The app generates content with a model: who pays, the prompt's voice, the output contract, variety, testing without spending much | `references/ai-features.md` |
 | Running the end-to-end process; what artifact each phase produces and what "done" means; building a library | `references/lifecycle.md` |
 | Auditing an app before release, fixing audit findings, processing a real-hardware bug report, writing a test plan, or deciding whether to believe a tool that reported success | `references/testing-and-bugs.md` |

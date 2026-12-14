@@ -444,7 +444,8 @@ is a defect.
 **Status**
 12. Does every wait show time, end, and then say what to do?
 13. Does every banner need someone to act, and say who?
-14. Does every control respond, and every failure name a next step?
+14. Does every control respond, every completion show feedback on the screen it lands on (`engagement.md` §4), and
+    every failure name a next step?
 
 **Trust**
 15. Was each privacy invariant checked by name, including notifications, file names and printouts?
