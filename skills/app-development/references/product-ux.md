@@ -315,7 +315,8 @@ state. The screen only carries the answer out.
 
 ## 8 · Two people, two devices
 
-For any app where two people's devices must agree. A first pass almost always under-builds this.
+For any app where two people's devices must agree. A first pass almost always under-builds this. For the sync
+mechanism itself, with no server, see `device-sync.md`.
 
 - **Both devices show the same truth.** One timestamp feeds every "last synced" and every checkmark.
 - **"Synced" means the other device has it.** Your own upload finishing is not enough to say "synced just now".
