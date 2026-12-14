@@ -135,6 +135,9 @@ flakiness.
 - **Press the real control at least once per flow.** A journey that drives setup through launch
   parameters never runs the button's code path. Two bugs (above, "actions that cancel themselves")
   lived behind buttons the journey did not press.
+- **A control moved or renamed breaks every journey step that taps it,** and with it every later release
+  that runs the journey. Update the script in the same change. Ask of every UI change: does a journey
+  step tap what I moved or renamed?
 - **A page added at the start of a flow breaks every journey that walked the old flow.** Update the
   script in the same change, and have it **tap past the new page only if it is there**: an upgrade check
   sets up its data on the previous release, which doesn't have the page. Wait until either the new
