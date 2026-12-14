@@ -123,10 +123,23 @@ These go in `CLAUDE.md`, in the role section. Workers read them from committed `
 - **Design anything on screen first,** before code, by the steps in `docs/DESIGN_PROCESS.md`
   (`design-phase.md` §5b): read the design sources, sort the screen into now, later and done, choose
   about three elements by name from the catalogue, build within the tokens, record the look in the
-  spec, and tell the owner which elements were chosen. **Why:** a worker can't see the screen.
-- **Fast unit tests only,** through the project's test wrapper (`context-economy.md` §3). Name every
-  test task, including modules that no default task covers (§13). No device or emulator tests, no release builds, no test that spends API
-  credit. The device and release checks belong to the coordinator; paid tests stay with the owner.
+  spec, and tell the owner which elements were chosen. **Why:** a worker usually can't see the screen.
+- **Fast unit tests first,** through the project's test wrapper (`context-economy.md` §3). Name every
+  test task, including modules that no default task covers (§13). No release builds, no test that
+  spends API credit. The full journey and the release checks belong to the coordinator; paid tests stay
+  with the owner.
+- **A worker may run its own emulators or simulators** when the work needs one: to see a changed screen, or to test
+  something the owner asked for. Through a script, never by hand:
+  - each worker gets headless emulators on a port range reserved for workers, apart from the
+    coordinator's, with fresh device images on every start;
+  - they run on the cores the journey uses, at low priority, and a cap across all workers keeps the
+    machine usable (six, in the reference implementation);
+  - each emulator has an owner record, so `stop` ends only that worktree's own;
+  - every command names its emulator by serial, and the worker stops them before queueing;
+  - never the coordinator's emulators, the full journey or release builds.
+
+  **Evidence:** boot, list and stop tested in the reference implementation; no worker has used it on a
+  feature yet. **Why:** a worker that couldn't see its screen could only guess at it (§3, design first).
 - **Keep edits to shared files minimal:** the dependency and version manifest, the root and app build
   files, settings, shared build properties, the app manifest. Touch one only when the feature can't
   work without it, with the smallest edit.
@@ -543,8 +556,13 @@ work.ps1 release-now             # release everything queued, without waiting
     samples on, kept within 0.5 to 3. Replayed over those 19, that cut the average miss from 12.8
     minutes to 4.7. A floor of 0.2 did no better than 0.5.
 - **A branch renamed after `start` leaves its registration behind,** shown as in progress for good.
-  Register after naming the branch, and have the watcher drop a registration whose branch no longer
-  exists. (A known gap in the reference implementation: not fixed yet.)
+  Register after naming the branch.
+- **The coordinator clears leaked registrations without asking.** A `working` entry nobody is working on
+  makes the watcher hold batches. It is leaked when it is far past its estimate (three times over, and at
+  least an hour) and one of these holds: its session says nothing is in flight, the session is archived
+  or gone, the branch no longer exists, or the work shipped under another branch name. Then
+  `work.ps1 cancel -Branch <branch>`, and say in one line what was cleared. If the session is still on
+  it, leave it, and ask the worker to update its estimate.
 - **Urgency comes from the owner's words, never the worker's opinion.** Put example phrases in
   `CLAUDE.md`: "I need this now" or "hotfix" is `asap`; "no rush" or "whenever" is `can-wait`;
   anything else is `normal`. **Why:** only the owner knows who is waiting for it.
