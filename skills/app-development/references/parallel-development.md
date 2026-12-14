@@ -166,6 +166,13 @@ its next commits slipping into the release. A tag names one tested commit, so th
 **To change something already queued:** switch back to its branch, commit, test, and queue with
 `-Replace`.
 
+- **If the first queued commit is released before the replacement goes in,** `main` now has a copy of
+  it. Rebase the branch onto `main` and drop the duplicate (`git rebase --skip` when it stops on it),
+  then test and queue again. **Why:** otherwise integration conflicts with the released copy.
+- **If the branch was recreated locally** and the push uses `--force-with-lease --force-if-includes`,
+  the push is rejected until the old remote tip is in the local reflog: reset to it, then back, and
+  push. (One case so far.)
+
 **Moving to this from `ready/` branches:** accept both while older checkouts exist, and let the tag
 win. Workers follow the `CLAUDE.md` and scripts of the `main` they branched from.
 
