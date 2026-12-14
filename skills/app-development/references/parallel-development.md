@@ -186,6 +186,32 @@ its next commits slipping into the release. A tag names one tested commit, so th
   the push is rejected until the old remote tip is in the local reflog: reset to it, then back, and
   push. (One case so far.)
 
+**A queued worker is shrunk by Claude Code's idle compaction, not by the coordinator.** After queueing,
+a worker sits idle with a large context until the watcher reports, and waking it for a two-command check
+re-reads all of it. Set the threshold in the project's checked-in `.claude/settings.json`, so every
+worktree gets it:
+
+```json
+{ "env": { "CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS": "250000" } }
+```
+
+- **Don't build compaction into the coordinator.** The watcher reaches a worker only by a message from
+  another session, and `/compact` arriving that way is text, not a command. The documentation lists no
+  hook, flag or tool that compacts another running session, and a session can't compact itself.
+- **The threshold is the project's choice.** The documented default is 200,000; values under 100,000 are
+  raised to 100,000. The reference implementation picked 250,000 to keep more detail in mid-size
+  sessions. Leave `CLAUDE_CODE_AUTO_COMPACT_WINDOW` alone: it applies to all compaction and can fire
+  mid-task. `idleCompaction: false` or `DISABLE_AUTO_COMPACT=1` turns idle compaction off.
+- **What it costs:** detail, if the branch is later rejected. The branch and the failure report (§4)
+  carry most of what the fix needs.
+- **The cause is the conversation, not the tools.** A worker seen at about 356K of a 400K window was 70%
+  messages. MCP tools are deferred by default (tool search), and the "deferred" rows of the usage view
+  aren't in the window. Leave `ENABLE_TOOL_SEARCH` unset: `auto` loads more up front.
+
+**Not verified yet:** how long a session must be idle before it compacts; that it has fired on a live
+worker; and that a project `env` block is honoured for this variable. Check the current documentation
+(`code.claude.com/docs/en/env-vars`), which also names the minimum Claude Code version.
+
 **Moving to this from `ready/` branches:** accept both while older checkouts exist, and let the tag
 win. Workers follow the `CLAUDE.md` and scripts of the `main` they branched from.
 
@@ -914,7 +940,8 @@ claude remote-control --spawn worktree --no-create-session-in-dir --permission-m
    `.pipeline/` (logs, state, the lock, release copies, temporary report worktrees).
 4. **`.worktreeinclude`** the git-ignored files a worker needs to build: local machine settings and
    local secrets. Never personal data or build outputs.
-5. **Commit all of it to `main` and push.** Workers read `CLAUDE.md` from committed `main`.
+5. **Commit all of it to `main` and push,** with the idle-compaction setting in `.claude/settings.json`
+   (§3). Workers read `CLAUDE.md` from committed `main`.
 6. Write the queue and dequeue scripts (§3, §4), the version bump, the worktree-removal helper and the
    watcher (§6).
 7. **Rehearse it without Claude** (below). Then run the watcher once by hand (`-Once`) with one real
