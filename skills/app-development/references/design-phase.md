@@ -343,7 +343,8 @@ into `docs/DESIGN_PROCESS.md` beside the catalogue, and point to them from `CLAU
    the layout (what counts as now, later and done; the labels; the counts) as functions beside the
    screen's code.
 6. **Tell the owner which elements you chose and what to look at** once it is released, when the
-   session can't see the screen itself (a Feature Worker runs no emulator).
+   session can't see the screen itself (a Feature Worker without its own emulator,
+   `parallel-development.md` §3).
 
 **Why:** in the reference implementation, a list of messages for the person to send shipped correct
 but unstyled. The owner called it "just a bunch of lines of text collapsed together". Redone with these
