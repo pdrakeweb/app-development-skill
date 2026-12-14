@@ -13,6 +13,7 @@ state, and above all things fixed on one screen and left on its siblings (§1).
 
 **Contents:** [1 · Every remark is a class](#1--every-remark-is-a-class) · [2 · Words](#2--words) ·
 [3 · Guided flows](#3--guided-flows) · [4 · Navigation and page structure](#4--navigation-and-page-structure) ·
+[4a · Links that open the app](#4a--links-that-open-the-app) ·
 [5 · Components and hierarchy](#5--components-and-hierarchy) ·
 [6 · Waiting, failure and status](#6--waiting-failure-and-status) · [7 · Settings](#7--settings) ·
 [8 · Two people, two devices](#8--two-people-two-devices) · [9 · Privacy people can see](#9--privacy-people-can-see) ·
@@ -154,6 +155,58 @@ Onboarding, questionnaires and setup wizards.
   act; a "finding your location…" block goes once there is a location.
 - **Siblings have the same entry points** (§1). If a page counts something, there is a way to add one.
 - **The top bar says where you are:** the item, then the part of it.
+
+---
+
+## 4a · Links that open the app
+
+**Evidence:** one feature, a link sent in a message that opens the app on one item, built, released and
+checked end to end (the site live, the platform's verification service confirming it). One app so far.
+
+**Use an https link that the platform verifies, not a custom scheme.** Messaging apps only make `http` and
+`https` links tappable; `myapp://…` arrives as plain text. A verified https link opens the app with no
+chooser. The platform checks a file on the domain (Android: `/.well-known/assetlinks.json`; iOS:
+`apple-app-site-association`); the platform skill has the details.
+
+- **Publish the verification file before the release that claims the domain.** The phone checks when the
+  app is installed or updated. A link that isn't verified, or is opened on a computer, opens the web page.
+- **That web page is a fallback,** not a site: one "Open in the app" button that keeps the item's id, no
+  content, and a `noindex` tag. Read the id from the path with a script that accepts only the expected id
+  pattern.
+- **Links carry only opaque random ids:** never names, dates or content. A link is shown in previews and
+  kept in other people's message history.
+- **Parse strictly, in one pure function with unit tests:** https only, the exact host (compared without
+  case), the exact path or prefix, and an id matching its pattern. Anything else isn't the link.
+- **Behind an app lock, keep the target and go there only after unlock,** so nothing renders under the
+  lock.
+- **The item may not be on this device yet** (sync hasn't brought it). Open its parent screen, say what's
+  happening ("1 photo coming", "Looking for new…"), and open the item when it lands. If it never comes,
+  the screen is as it always is; leaving stops the wait. Already there: open it at once.
+- **One test ties the three places that must agree:** the app's link filter (host and path), the app's URL
+  constant, and the verification file's signing fingerprint.
+
+### A free host for the verification file
+
+A Firebase project on the free Spark plan serves `<project-id>.web.app` (and `.firebaseapp.com`) with
+TLS and no billing account. That is usually enough; a bought domain can point at it later.
+
+- **Choose the name with the owner.** It is in every link and every message preview. Project ids are
+  permanent and global, so common names come back with a suffix (`name-1a2b3`); "Add another site" takes
+  a custom site id from the same namespace. A discreet app may want a neutral name.
+- **Setting up the project:** turn off Google Analytics, Gemini in Firebase and the developer-program
+  opt-in unless the owner wants them. **Accepting the Firebase terms is the owner's decision:** ask before
+  ticking it. The default Hosting site is created on demand, by Hosting's "Get started" or the first
+  deploy.
+- **`firebase.json`:** set `public`, and **replace the default ignore list:** its `**/.*` silently drops
+  `.well-known`. Serve the verification file as `application/json`, and rewrite `**` to the fallback page
+  (a rewrite applies only when no file matches, so the verification file still serves).
+- **Deploy:** the owner signs in to the CLI in a terminal they can see (`npx -y firebase-tools@latest
+  login`); agents never type passwords or codes. Answer its data-sharing and AI prompts as the owner
+  says. The sign-in is stored for the user, so later sessions share it. Then
+  `firebase deploy --only hosting --project <id>`, and ignore the `.firebase/` cache it leaves in git.
+- **Check before the release:** `curl -I https://<host>/.well-known/<file>` returns 200 with the right
+  content type, and the platform's verification service lists the app (the platform skill has the
+  query).
 
 ---
 
