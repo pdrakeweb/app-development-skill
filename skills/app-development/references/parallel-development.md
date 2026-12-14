@@ -233,15 +233,18 @@ small change stays cheap and a risky one gets care. Make it a slash command with
    **Dispatched:** <the request>
    - Where: <session link (§8)>, new or reused, and why
    - Runs on: <model>, <effort>, <tier>, and the reason ("assumed: owner-started default" if unverified)
-   - Expect: queued in about <median> min, 4 in 5 within <80th percentile>, then the next release batch
+   - ETA: about <N> minutes, release <X.Y.Z> (<short context>)
    - Urgency: <asap | normal | can-wait>, and why
    - Watch: <board link (§10)>
    ```
 
-   **Expected times are computed, not guessed:** the median and 80th percentile of the actual minutes
-   of the last 40 queued branches (§7). Once 5 dispatches of the same tier have actual times, joined to
-   the log by branch, use only those. The worker's own estimate, when it registers, replaces this one
-   on the board. Don't wait for the worker: its branch comes through the queue like any other. **Why:**
+   **The ETA is computed, not guessed.** N is the time to queue plus the median of the last 20 release
+   runs. The time to queue is the median of the actual minutes of the last 40 queued branches (§7); once
+   5 dispatches of the same tier have actual times, joined to the log by branch, use only those. X.Y.Z
+   is the next point version after the newest tag. The bracket holds one short clause, and only when
+   something moves the answer: it waits for the owner's pick, it is larger than past work, branches are
+   queued ahead, or it is a minor if the owner says so. The worker's own estimate, when it registers,
+   replaces this one on the board. Don't wait for the worker: its branch comes through the queue like any other. **Why:**
    the owner asked for the work and wants to know where it went and when it lands, the same way every
    time; the log is what lets the estimate learn each tier's real times.
 
