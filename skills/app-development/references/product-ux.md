@@ -14,6 +14,7 @@ state, and above all things fixed on one screen and left on its siblings (§1).
 **Contents:** [1 · Every remark is a class](#1--every-remark-is-a-class) · [2 · Words](#2--words) ·
 [3 · Guided flows](#3--guided-flows) · [4 · Navigation and page structure](#4--navigation-and-page-structure) ·
 [4a · Links that open the app](#4a--links-that-open-the-app) ·
+[4b · Opening something that isn't ready yet](#4b--opening-something-that-isnt-ready-yet) ·
 [5 · Components and hierarchy](#5--components-and-hierarchy) ·
 [6 · Waiting, failure and status](#6--waiting-failure-and-status) · [7 · Settings](#7--settings) ·
 [8 · Two people, two devices](#8--two-people-two-devices) · [9 · Privacy people can see](#9--privacy-people-can-see) ·
@@ -179,9 +180,7 @@ chooser. The platform checks a file on the domain (Android: `/.well-known/assetl
   case), the exact path or prefix, and an id matching its pattern. Anything else isn't the link.
 - **Behind an app lock, keep the target and go there only after unlock,** so nothing renders under the
   lock.
-- **The item may not be on this device yet** (sync hasn't brought it). Open its parent screen, say what's
-  happening ("1 photo coming", "Looking for new…"), and open the item when it lands. If it never comes,
-  the screen is as it always is; leaving stops the wait. Already there: open it at once.
+- **The item may not be on this device yet:** open it the moment it arrives, by §4b.
 - **One test ties the three places that must agree:** the app's link filter (host and path), the app's URL
   constant, and the verification file's signing fingerprint.
 
@@ -207,6 +206,36 @@ TLS and no billing account. That is usually enough; a bought domain can point at
 - **Check before the release:** `curl -I https://<host>/.well-known/<file>` returns 200 with the right
   content type, and the platform's verification service lists the app (the platform skill has the
   query).
+
+---
+
+## 4b · Opening something that isn't ready yet
+
+**Evidence:** one app, a link to an item that sync hadn't brought to the device yet. The rest of this
+section generalises that case; the cases marked below weren't in it.
+
+**It applies to every entry point that names a target:** a link, a notification tap, a widget, a
+shortcut, "view it" after a save or a send, a link from another app. **And to every way a target can be
+not ready:** not synced yet, still on a server, downloading, being generated or processed, its data still
+loading.
+
+- **Ready: open it at once.**
+- **Not ready: open the screen it belongs to,** say the state as a count or a state ("1 coming",
+  "Loading…"), and open the target the moment it is ready.
+- **Never comes:** the screen is as it always is. Nothing broken, no spinner left behind.
+- **Leaving the screen stops the wait.** Never jump somewhere later, after the person has moved on. A
+  newer request replaces an older wait.
+- **Gone or not yours** (deleted, someone else's, no permission): say so plainly, and stop waiting. Never
+  wait forever for something that can't come. *(Not in the evidence.)*
+- **The wait can't be met** (offline, not signed in, a needed setup not done): say what's missing instead
+  of "Looking…". *(Not in the evidence.)*
+- **Show the wait only while something is really happening,** a request or a sync in flight. Otherwise no
+  line at all. *(Not in the evidence.)*
+- **Behind an app lock, route only after unlock** (§4a).
+
+**Test it as a pure decision function,** separate from the UI: given the target's state (ready, not yet,
+gone, not yours, can't be met), it returns what to do (open, wait, say why and stop). Unit-test every
+state. The screen only carries the answer out.
 
 ---
 
