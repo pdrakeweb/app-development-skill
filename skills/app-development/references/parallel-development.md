@@ -515,6 +515,11 @@ coordinator headless: `claude -p "/integrate <branch>@<sha> ..."`.
 - **Cap attempts per ref and SHA** (two is enough). After that, log "blocked" once and **leave that
   branch out** until its worker queues a new commit. **Why:** the first version always took the
   oldest branch, so a stuck one blocked everything behind it until a person looked.
+  - **A split doesn't count.** When a batch of several fails, clear each branch's attempts in the same
+    step that records its retry group (§4 step 5). A good branch that fails in groups of six, three and
+    two still has none left over when it runs alone.
+  - **A run that dies without writing its outcome does count** (a spend limit, say). Once, six good
+    branches were blocked that way; the coordinator clears their counts by hand.
 - **Run the integration in the background** and keep polling while it runs. Read the queue with
   `git ls-remote` then, so nothing touches refs the integration is using. **Why:** when the watcher
   blocked on a 17-minute run, five branches that finished during it were all recorded as arriving in
