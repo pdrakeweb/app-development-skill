@@ -101,6 +101,25 @@ Go down the list only as far as the question needs:
 2. **Saved replies,** through a fake or a local proxy, for the whole path in the app.
 3. **One real run on the cheapest tier,** capped, for a question only the model can answer.
 
+**Time the loop before you use it.** Write down what each step takes, in the project's testing document: one
+test class, the whole suite, a dry run, the cheapest real check, one whole result on each tier. A worker
+estimates from that table, and picks the cheapest step that answers the question.
+
+- **Iterate on the tier that writes fastest,** which may not be the cheapest. Run the others once, at the end,
+  on the wording that won.
+- **Generate only the part in question.** A tool that sends the exact request and asks for the whole plan, but
+  only the named sections written out, turns a round of minutes into one of seconds. A section written alone
+  can read a little differently, so finish with one whole result.
+- **A required check and a look at the writing are different things.** Say which one you're running. Queue on
+  the required check; read the writing when the owner asked to, or the change is to how it reads.
+- **Each round the owner reads is a whole loop.** When their reply changes the scope, update the estimate by
+  one loop.
+
+**Why:** two wording changes took 184 and 129 minutes against estimates of 75 and 60. 43 percent of that was
+waiting for whole documents to be written, about 22 of them at 11 to 25 minutes each, in pairs that waited on
+the slower tier. The required check took 4 minutes. Writing only the section in question took 77 seconds for
+the shortest and 5.5 minutes for the longest pair.
+
 - **Never spend the owner's credit unasked,** and never use the top tier for a test.
 - **Keep the real key off test devices.** A proxy on the development machine holds it and forwards the request, so
   the app talks to the proxy and no key is ever typed into a device. The same proxy can count requests and replay

@@ -158,6 +158,13 @@ These go in `CLAUDE.md`, in the role section. Workers read them from committed `
 - **If `INTEGRATION_FAILURE.md` is on the branch,** the coordinator rejected it. Read it, fix the
   cause, `git rm` the report, and queue again. **Skip the rebase** if the report says the branch was
   reverted on `main`: the coordinator reapplies its earlier merge itself (§4).
+- **Never end a turn waiting on a command you didn't start in the background yourself.** A call that
+  outlives its timeout is moved to the background, and the notice that should wake the session may not
+  come. Give long calls the longest timeout, start anything longer in the background from the first
+  call, and before ending a turn that waits, say which command and read its output file once.
+  **Why:** a worker finished a 22-minute change, ended its turn waiting on a test run that had passed
+  its timeout, and sat idle for 3 hours 40 minutes. The board showed 241 minutes of work against an
+  estimate of 43.
 
 ### Queue an exact commit, then move on
 
@@ -218,7 +225,7 @@ small change stays cheap and a risky one gets care. Make it a slash command with
    worker's branch, keep to your own part, rebase before queueing.
 
    Skip a candidate whose model or effort is below what step 1 chose (don't raise it unless the owner
-   says so), whose context is 60% full or more or holds unrelated work, that is a Remote Control
+   says so), whose context holds unrelated work or is too full (below), that is a Remote Control
    bridge session (§11), that has a queued branch the watcher hasn't reported on yet, or that the owner
    is typing in. Among several, prefer the one whose last work touched the same area, then the one
    idle longest. Where the session tools don't report a session's model and effort, the fit can't be
@@ -226,6 +233,21 @@ small change stays cheap and a risky one gets care. Make it a slash command with
    report that you assumed its default was high enough, so the owner can correct it. **Why:** a
    session that already has the area's files in context starts faster and costs less than a fresh one
    reading them again.
+
+   **Weigh what reuse saves against what it costs.** It saves the first reading (minutes, and tens of
+   thousands of tokens), and only when the request is about the same files. It costs the session's
+   whole context again on every call.
+   - **Reuse** when the request continues that session's last change (the same files, or the owner
+     answering what it showed them) and its context is under about 40% of its window.
+   - **Start a new one** above that, or when the work will loop many times on something read back and
+     revised (generated output, simulations) and its context is over about 25%. Put what the old
+     session knew in the brief: the branch or commit to build on, the files, the owner's last words on
+     it.
+   - When it's close, start a new one: a brief costs less than a compaction.
+
+   **Why:** a week-old session began each change at 140 to 170 thousand tokens of context, against 82
+   thousand for a new one. It averaged 250 thousand a call and was compacted twice in five hours,
+   losing its place each time. The percentages are starting points from that one case.
 4. **Start or brief the session** (a new one in a fresh worktree, with the model and effort from step
    1). The brief is self-contained: the request in the owner's words and what it means in two
    sentences at most, where to look first in the spec and the intent docs, what done looks like with
@@ -563,6 +585,8 @@ work.ps1 release-now             # release everything queued, without waiting
   or gone, the branch no longer exists, or the work shipped under another branch name. Then
   `work.ps1 cancel -Branch <branch>`, and say in one line what was cleared. If the session is still on
   it, leave it, and ask the worker to update its estimate.
+- **An overrun is wall-clock time, so it includes stalls and the owner's thinking time.** Before reading
+  one as slow work, check when the session last made a tool call (§3, the rule on waiting).
 - **Urgency comes from the owner's words, never the worker's opinion.** Put example phrases in
   `CLAUDE.md`: "I need this now" or "hotfix" is `asap`; "no rush" or "whenever" is `can-wait`;
   anything else is `normal`. **Why:** only the owner knows who is waiting for it.
@@ -839,6 +863,10 @@ don't tell the owner what was done.
   JSON, so no text in it can end the script.
 - **Include a "checked" time,** so the page can warn when the watcher has stopped. Otherwise a dead
   watcher looks like a quiet one.
+- **Mark registered work whose session has gone silent** (not yet built in the reference
+  implementation). No tool call for 15 minutes and nothing queued is "stalled", shown apart from
+  "working", and the watcher tells the owner once. **Why:** the stall in §3 was found hours later, by
+  reading the transcript.
 - **Refresh it every 30 seconds during a run** (§6). **Why:** a watcher that waits for the run leaves
   the board frozen for the whole integration.
 

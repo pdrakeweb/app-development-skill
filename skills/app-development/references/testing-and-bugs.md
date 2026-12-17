@@ -16,6 +16,7 @@ This file is platform-neutral. Where a section needs platform detail (test harne
    - [3c. One real-thing test beside every fake](#3c-keep-one-test-against-the-real-thing-beside-every-fake)
    - [3d. What the host can prove, and what needs a device](#3d-what-the-host-can-prove-and-what-needs-a-device)
    - [3e. Tests for wording and consistency](#3e-tests-for-wording-and-consistency)
+   - [3f. A slow test is a finding](#3f-a-slow-test-is-a-finding)
 4. [Real-hardware bug reports](#4-real-hardware-bug-reports)
 5. [UI / adaptive-layout review](#5-uiadaptive-layout-review-screenshot-driven)
 6. [Verify the artifact, not the exit code](#6-verify-the-artifact-not-the-exit-code) — tools that report success while doing nothing
@@ -236,6 +237,22 @@ because the same class comes back.
 - **Move decisions out of the screen into pure functions:** the next step, when to lock, when to sync, what a drag
   selects. The part only a device can prove then stays small.
 - **Plant a violation once** and watch the test fail (§6).
+
+## 3f. A slow test is a finding
+
+Before tagging a slow test to run less often, find out why it is slow. Read the per-test times in the reports,
+then look for these two first:
+
+- **A fixture built once a test.** Most frameworks make a new instance of the class for each test, so a field
+  that draws thousands of samples is drawn again for every test in the class. Build it once for the class.
+- **A computed property that looks like a field.** A getter that searches a list is paid on every read, and a
+  sort or a filter reads it for every element.
+
+Narrow when a test runs (a tag, a path filter) only if it is still slow after that, and keep it in every full
+release run.
+
+**Why:** one class took 120 of a module's 170 seconds. Both causes were in it. Fixing them took it to 10
+seconds with no assertion changed, and one of the two was in shipped code, so the app got faster too.
 
 ## 4. Real-hardware bug reports
 

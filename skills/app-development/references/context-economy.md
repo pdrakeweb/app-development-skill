@@ -146,6 +146,9 @@ Give the unit tests a wrapper of their own. It runs them quietly, writes the ful
 the test framework's report files, and prints:
 
 - **On success, one line:** `PASS 1022 tests (3 skipped) in 30s`.
+- **Name the slowest class when it dominates:** `PASS 411 tests in 170s; slowest DrawTest 120s`. The reports
+  already hold each class's time. **Why:** one class was 70 percent of a module's run, and a worker changing
+  wording ran it 29 times without knowing (`testing-and-bugs.md` §3f).
 - **On failure, only the failures:** each failing test as `Class.method`, its message and up to four
   stack frames from the app's own code, at most 15 tests, plus any compile errors.
 - **Exit codes:** 0 passed, 1 tests failed, 2 the build failed. Options to pick a module, filter tests
