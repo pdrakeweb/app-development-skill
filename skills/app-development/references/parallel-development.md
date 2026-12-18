@@ -211,10 +211,20 @@ small change stays cheap and a risky one gets care. Make it a slash command with
      sync and encryption, the AI prompt. Never run those below the middle tier.
    - **Width alone raises the effort, not the model.** A big layout job is long, not subtle. Next to a
      protected area it is both.
-   - **A look-only change to a protected area stays in the middle tier.** How the album looks is not
-     what it protects.
-   - **Words and layout only** is the light tier. In an app with invariants, even that gets the middle
-     model, at low effort: the cheapest model is for mechanical work with no judgement in it.
+   - **A look-only change to a protected area stays in the middle tier.** How a protected screen looks
+     is not what it protects, but the worker is still working next to it.
+   - **Well-scoped, mechanical changes are the light tier: the cheapest model, at low effort** (medium
+     for a long request). Exact wording given, layout values, renames. Only when the request names
+     nothing protected: anything touching an invariant, stored data, sync, security, signing or the
+     AI's instructions is never light, so a label next to a protected area stays in the middle tier.
+     **Why:** the owner saw simple, well-scoped fixes going to the middle model "because the app has
+     invariants" and asked for the cheaper one.
+   - **Count wording the owner spells out as small:** "X should read Y", "should say", "say Y
+     instead", "to read", and string, caption, title and heading, alongside typo, wording, rename,
+     label and layout. Test the rules with those phrasings: "the button should read Done" is light;
+     "the unlock button should read Open" is not.
+   - **The brief is the safety net on light work:** it names the files and the exact words. A light
+     worker that finds more than that to change says so and stops, rather than guessing.
 2. **Check usage first.** Near the plan's limit (85% of either window), start the work as `can-wait` and
    say why. At the limit, don't start; tell the owner when it resets.
 3. **Reuse an idle session before you start a new one.** A session qualifies when its last turn has
