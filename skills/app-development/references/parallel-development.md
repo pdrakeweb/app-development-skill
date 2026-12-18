@@ -621,10 +621,19 @@ work.ps1 release-now             # release everything queued, without waiting
   `CLAUDE.md`: "I need this now" or "hotfix" is `asap`; "no rush" or "whenever" is `can-wait`;
   anything else is `normal`. **Why:** only the owner knows who is waiting for it.
 
-**Who counts as coming:** only a worker whose session is open and busy. The session registry (§8) has
+**Who counts as coming:** only a worker whose session is open and working. The session registry (§8) has
 `status` and `statusUpdatedAt`.
 
-- One idle for over 3 minutes is waiting for the owner, and has no meaningful finish time.
+- **Waiting for the owner only when the session says so:** its own status is waiting, meaning a question
+  or a permission prompt. Never infer it from idleness. It has no meaningful finish time. **Why:** the
+  board marked any session idle for over 3 minutes as waiting for the owner, and sent the owner to a
+  worker that was only waiting on its own background test run.
+- **Idle with a command still running under it is working.** A session that ends its turn while its
+  tests run in the background reads idle. Look for a shell among the session process's direct
+  children, and leave out the ones that are always there (on Windows, the console host and the
+  `cmd.exe` hosts of its MCP servers).
+- **Idle with nothing running is its own state,** "idle, not working on it": not coming, and not
+  counted against the owner, so the owner isn't sent to a session with nothing to ask.
 - Work whose worktree is now on another branch is set aside. Don't hold the queue for it.
 - A late one is expected after another quarter of its elapsed time, and given up on at twice its
   corrected estimate.
