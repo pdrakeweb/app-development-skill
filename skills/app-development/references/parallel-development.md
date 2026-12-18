@@ -78,6 +78,7 @@ than they can keep track of.
 | The scripted full journey on minor and major releases (§4) | Five real runs of 18 to 21 minutes on two emulated phones. Three passed; two failed at the same upgrade step, on a screen the batch had added. **Its plan rule and its fake-device tests (§5) came from an audit that found weak checks by reading, not from a failing run** |
 | Dispatching work from the coordinator (§3a) | Tests of the sizing rules (13 cases), and one real dispatch: an ordinary feature change sized to the middle tier, sent to an idle session that had last worked on the same screens rather than a new one. **One run; the model-and-effort fit couldn't be checked from the tools** |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). Splits happened in production, one branch at a time, which is why retries now go in halves (§4 step 5). **Halving itself is not yet proven in production** |
+| A pre-release lane (§4) | Its static guard test. **Not yet proven in production** |
 
 ---
 
@@ -153,6 +154,9 @@ These go in `CLAUDE.md`, in the role section. Workers read them from committed `
   2. `git fetch origin main`, `git rebase origin/main`, and run the tests again.
   3. `work.ps1 queue` (below). Never push a `ready/` ref by hand.
   4. Tell the person the branch is queued. Commit nothing more to it.
+- **Pre-release:** only when the owner or the approved plan calls for one, commit, then ask for a
+  pre-release of the branch (§4). The coordinator reports back with the link. It never replaces
+  queueing.
 - **The next change doesn't wait for the last one,** but don't start one unasked. `main` doesn't have
   the queued change yet: if the next one builds on it, wait for the outcome (§8), then rebase first.
 - **If `INTEGRATION_FAILURE.md` is on the branch,** the coordinator rejected it. Read it, fix the
@@ -493,6 +497,37 @@ and these are the changes it exists to check.
 runs the multi-device journey, if the app has one, and installs the release over the previous one with
 data in place. On a minor or major release the scripted journey covers both. **Installing on the real
 phones is the last check, not a step before it** (`lifecycle.md` Phase 6).
+
+### A pre-release lane
+
+A pre-release is a private test build of one exact commit of a feature branch, so the owner can try a
+feature on their own devices before it is integrated. It has a queue and a lane of its own, apart from
+the release queue.
+
+- **Only on request.** A Feature Worker asks for one only when the owner or the approved plan calls for
+  it, with one command that records the exact commit (for example a `prerelease/<branch>` tag) and who to
+  tell. Nothing else starts one, and the coordinator never builds one unasked. It never replaces
+  queueing: the branch is queued as usual when done.
+- **Never public.** No release tag, no hosted release, no store upload, no queue tag. It never goes where
+  releases go and never takes a release's file name, so nothing that installs or updates from releases
+  can pick it up. An in-app updater refuses it twice: by its file name, and by the version inside the
+  package.
+- **Installs over the real app.** Same application id and signing key; version name
+  `<latest release>.N`, keeping the latest release's version code, so the next real release installs
+  over it. N counts per base release and is never reused.
+- **Refuse rather than harm data.** Build it only if the commit contains the latest release, and its
+  stored-data schema is no newer than that release's. Otherwise the real app couldn't read the data
+  again afterwards.
+- **Releases first.** The lane runs only when no release is queued and the integration lock is free, one
+  build at a time, in its own detached checkout. It runs the unit tests, builds, checks the artifact
+  (id, version name and code, signer), uploads it to a separate pre-release folder (§8), records it, and
+  reports to the asking worker, or notifies the owner when no worker is open.
+- **Board.** The pipeline board (§10) shows a separate "Pre-releases" section: asked, building, then
+  built (with its link), refused or failed, each with version, branch and time.
+- **Guard it with a test.** A static test fails if the lane's code could tag a release, push, publish,
+  run the store bundle task, or use the release folder or file name.
+- **By hand** when the automation can't: the same checks in the same order, then upload and record it the
+  same way.
 
 ---
 
@@ -859,6 +894,9 @@ the owner had no way to open it from there.
   - It moves files that carry a lower version number in their name, and nothing else. **Never a
     folder,** above all one holding signing keys.
   - A late retry of an older version goes straight to the subfolder.
+- **Pre-releases (§4) go to their own folder and name pattern,** never the release folder, and carry no
+  release tag. Updaters and installers that look for releases by name must never match a pre-release's
+  name.
 
 ---
 
