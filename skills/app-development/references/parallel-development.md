@@ -200,8 +200,8 @@ worktree gets it:
   hook, flag or tool that compacts another running session, and a session can't compact itself.
 - **The threshold is the project's choice.** The documented default is 200,000; values under 100,000 are
   raised to 100,000. The reference implementation picked 250,000 to keep more detail in mid-size
-  sessions. Leave `CLAUDE_CODE_AUTO_COMPACT_WINDOW` alone: it applies to all compaction and can fire
-  mid-task. `idleCompaction: false` or `DISABLE_AUTO_COMPACT=1` turns idle compaction off.
+  sessions. Don't lower `CLAUDE_CODE_AUTO_COMPACT_WINDOW` to shrink queued workers: it applies to all
+  compaction and can fire mid-task. It is the working window, chosen per worker. `idleCompaction: false` or `DISABLE_AUTO_COMPACT=1` turns idle compaction off.
 - **What it costs:** detail, if the branch is later rejected. The branch and the failure report (§4)
   carry most of what the fix needs.
 - **The cause is the conversation, not the tools.** A worker seen at about 356K of a 400K window was 70%
