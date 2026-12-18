@@ -430,8 +430,10 @@ batch be undone without a trace. (A branch that fails alone is the exception: st
 
 ### Archiving worker sessions
 
-- **Archive only sessions whose branch is pushed or released.** Archiving can remove the session's
-  worktree, and with it anything never pushed.
+- **Archive only sessions whose branch is pushed or released.** Archiving may remove the session's
+  worktree, now or later, and with it anything never pushed. **Don't count on it to clear the
+  worktree either:** five sessions checked an hour after archiving all still had theirs, clean, so the
+  clearing below is still needed.
 - **When archiving by hand, keep:** sessions that hold one of the owner's open decisions or unfinished
   leftovers, and the ones released today, in case the owner has feedback on them.
 
