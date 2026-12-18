@@ -77,7 +77,7 @@ than they can keep track of.
 | Building the release once, and smoke-testing that build (§5) | Eight real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
 | The scripted full journey on minor and major releases (§4) | Five real runs of 18 to 21 minutes on two emulated phones. Three passed; two failed at the same upgrade step, on a screen the batch had added. **Its plan rule and its fake-device tests (§5) came from an audit that found weak checks by reading, not from a failing run** |
 | Dispatching work from the coordinator (§3a) | Tests of the sizing rules (13 cases), and one real dispatch: an ordinary feature change sized to the middle tier, sent to an idle session that had last worked on the same screens rather than a new one. **One run; the model-and-effort fit couldn't be checked from the tools** |
-| Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). **Not yet proven in production** |
+| Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). Splits happened in production, one branch at a time, which is why retries now go in halves (§4 step 5). **Halving itself is not yet proven in production** |
 
 ---
 
@@ -382,8 +382,17 @@ batch be undone without a trace. (A branch that fails alone is the exception: st
      or major release, the full journey follows (below). The exit code decides the path.
 5. **Several branches failed together:** don't guess which is at fault. `git reset --keep` to the
    commit before the batch, which drops the bump too. Leave every ref queued, and give each the outcome
-   `split`. The watcher then sends them one at a time, and only the one that fails alone goes back to its
-   worker.
+   `split`. **The watcher retries them in halves, not one at a time:**
+   - It records, for each split branch, the largest group it may now go in: half the failed batch,
+     rounded up. The planner sends that many of the split branches together.
+   - A half that passes ships as one release. A half that fails is split and halved again, down to one
+     branch, where a failure is that branch's own (step 6).
+   - Branches that weren't in the failed batch stay out of the retry.
+   - **Why:** retried one at a time, each branch that passed cut its own release. Twice a failed batch
+     of six became five single-branch releases. Halving finds the fault in about as few runs and ships
+     the good branches together.
+   - **The cost:** when the fault is in the shared test itself and every group fails, halving adds a
+     couple of failed runs before it reaches single branches.
 6. **One branch failed alone:**
    - Drop the unpushed version bump first, if there is one: `git reset --keep HEAD~1`.
    - `git revert -m 1` the merge, and revert any reapply from step 2. `main` returns to exactly its
@@ -558,6 +567,11 @@ coordinator headless: `claude -p "/integrate <branch>@<sha> ..."`.
 - **Cap attempts per ref and SHA** (two is enough). After that, log "blocked" once and **leave that
   branch out** until its worker queues a new commit. **Why:** the first version always took the
   oldest branch, so a stuck one blocked everything behind it until a person looked.
+  - **A split doesn't count.** When a batch of several fails, clear each branch's attempts in the same
+    step that records its retry group (§4 step 5). A good branch that fails in groups of six, three and
+    two still has none left over when it runs alone.
+  - **A run that dies without writing its outcome does count** (a spend limit, say). Once, six good
+    branches were blocked that way; the coordinator clears their counts by hand.
 - **Run the integration in the background** and keep polling while it runs. Read the queue with
   `git ls-remote` then, so nothing touches refs the integration is using. **Why:** when the watcher
   blocked on a 17-minute run, five branches that finished during it were all recorded as arriving in
@@ -697,7 +711,7 @@ minutes.** In the script that is `$Settle`, 0 (off) by default. The reference im
 
 - **Each arrival restarts the count,** and the caps still bound the total. If everything queued can wait, it is
   twice as long.
-- **These skip it:** `asap`, "release now", a branch being retried alone, and changes that don't reach the app.
+- **These skip it:** `asap`, "release now", branches being retried after a split, and changes that don't reach the app.
 - **Every release pays for it, so count first.** From the watcher's log, how many runs had a branch arrive, and
   how many minutes in? In one day of the reference implementation it was 5 of 16 runs: four at 3 to 6 minutes,
   and one at 11, which no short wait would catch.
