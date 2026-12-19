@@ -108,12 +108,13 @@ House rules that apply to every project, on every platform:
 
 ## Deterministic checks
 
-Prose instructions get skipped on turn forty. This skill ships one script; a platform skill ships the
+Prose instructions get skipped on turn forty. This skill ships two scripts; a platform skill ships the
 rest (install-and-launch, toolchain preflight, artifact inspection):
 
 | Script | Answers |
 |---|---|
 | `pwsh -NoProfile -File ${CLAUDE_SKILL_DIR}/scripts/release-plan.ps1` | PowerShell 7 functions for a release queue: how long will this run take, go or hold, and which release will each branch be in? (`parallel-development.md` §7) |
+| `pwsh -NoProfile -File ${CLAUDE_SKILL_DIR}/scripts/phone-status.ps1` | PowerShell 7 functions for the owner's phone: what does the board look like in counts and versions only, and is it time to send that to the status gist? (`parallel-development.md` §10) |
 
 ## Working with a platform skill
 

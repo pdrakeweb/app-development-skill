@@ -32,6 +32,7 @@ broke that way once.
 | `references/releasing.md` | Version single-sourcing, tag-triggered release builds, repo hygiene that only breaks on CI |
 | `references/platform-skills.md` | What a platform skill supplies, how the two skills find each other, and what to do when there is none |
 | `scripts/release-plan.ps1` | PowerShell 7 functions for a release queue: run-time estimates, go or hold, which release each branch lands in |
+| `scripts/phone-status.ps1` | PowerShell 7 functions that send a states-only summary of the board to a secret gist, for a home-screen widget |
 
 ## The process it runs
 

@@ -965,6 +965,31 @@ headless run, not auto mode, and not a relay through another session: all three 
 undermining oversight. So a session the owner is using updates the artifact when they ask. Don't look
 for a way around the approval; use the local copy for live data.
 
+**The owner's phone gets a states-only summary, from a secret gist.** A home-screen widget can't reach
+the loopback board, and can't hold a key or token to read anything private. So the watcher itself, with
+no Claude run, sends counts, versions and times to a secret GitHub gist with the owner's `gh` sign-in,
+and the widget reads the gist. `${CLAUDE_SKILL_DIR}/scripts/phone-status.ps1` has it: dot-source it, and
+call `Publish-PhoneStatus` with the board data after every board update. (Not yet in the reference
+implementation.)
+
+- **Nothing in it says what the work is:** no titles, branches, sessions or details. Anyone with the
+  link can read a secret gist. Encrypting it doesn't help, because the widget would need the key, and a
+  widget can't hold one. If the link leaks, delete the id file below: the next send makes a new gist.
+- **What it carries:** the lane counts (in progress, late, waiting for the owner, queued, testing, needs
+  a fix), the latest release and when, releases this week, the next release with its start, end and
+  number of changes, whether the queue is held or blocked, and the heartbeat time.
+- **One gist for every repository, one file each** (`ember.json`). The id lives outside the
+  repository, in `~/.coordinator-status/gist-id` (or `$env:COORDINATOR_STATUS_GIST`), so a second
+  project's watcher writes into the same gist and the widget finds it with no change. The first send
+  creates the gist and passes its id to `-Notify`, for the owner to give to the widget.
+- **Send on change, plus a heartbeat every 15 minutes.** A forecast that only drifts is no change.
+  **Why:** a gist keeps every revision, so sending on every poll would write over a thousand a day; the
+  heartbeat lets the widget tell a quiet watcher from a dead one.
+- **Never let it hold up a poll:** `gh` runs in a thread job, and a failure is logged and retried after
+  5 minutes. Without `gh` the phone status is off, and the log says so once.
+- **The widget reads `https://api.github.com/gists/<id>`,** every file at once. Unauthenticated, that
+  allows 60 reads an hour, so poll no more than every 15 minutes.
+
 ---
 
 ## 11 · Starting workers from a phone: Remote Control
