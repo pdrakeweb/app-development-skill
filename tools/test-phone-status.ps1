@@ -6,15 +6,15 @@ function Check([string]$name, $got, $want) {
     if ("$got" -eq "$want") { Write-Host "ok    $name" } else { $script:bad++; Write-Host "FAIL  $name`: got '$got', want '$want'" }
 }
 $now = [datetime]::new(2026, 12, 18, 20, 0, 0, [DateTimeKind]::Utc)
-function H($hoursAgo, $branch, $outcome) { [ordered]@{ when = $now.AddHours(-$hoursAgo).ToString('yyyy-MM-dd HH:mm'); branch = $branch; outcome = $outcome; title = 'Secret title'; detail = 'abc123' } }
+function Entry($hoursAgo, $branch, $outcome) { [ordered]@{ when = $now.AddHours(-$hoursAgo).ToString('yyyy-MM-dd HH:mm'); branch = $branch; outcome = $outcome; title = 'Secret title'; detail = 'abc123' } }
 $board = [ordered]@{ repo = 'Ember'; latest = 'v1.4.1'; holding = $true; checked = '2026-12-18T19:59:30Z'
     working = @(
         [ordered]@{ branch = 'a'; title = 'Secret title'; status = 'busy'; late = $true }
         [ordered]@{ branch = 'b'; title = 'Secret title'; status = 'paused'; late = $false }
         [ordered]@{ branch = 'c'; title = 'Secret title'; status = 'busy'; late = $false })
     queue = @([ordered]@{ branch = 'q1'; title = 'Secret title' }); testing = @()
-    history = @((H 2 x 'released v1.4.1'), (H 2 y 'released v1.4.1'), (H 3 z 'reverted'), (H 4 q1 'rejected (conflict)'),
-        (H 48 w 'released v1.4.0'), (H 216 v 'released v1.3.9'), (H 1 '-' 'skipped'))
+    history = @((Entry 2 x 'released v1.4.1'), (Entry 2 y 'released v1.4.1'), (Entry 3 z 'reverted'), (Entry 4 q1 'rejected (conflict)'),
+        (Entry 48 w 'released v1.4.0'), (Entry 216 v 'released v1.3.9'), (Entry 1 '-' 'skipped'))
     releases = @([ordered]@{ version = 'v1.4.2'; running = $false; start = '2026-12-18T20:10:00Z'; at = '2026-12-18T20:30:00Z'; branches = @('q1', 'a') }) }
 
 $s = Get-PhoneStatus $board $false $now
