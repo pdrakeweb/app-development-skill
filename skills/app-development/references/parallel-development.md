@@ -859,6 +859,9 @@ headless run fails with "Remote Control is inactive".
 desktop app that is `[session title](#local_<id>)`. **Why:** a "waiting for you" note named a session, and
 the owner had no way to open it from there.
 
+- **Give a link that opens outside the app too,** next to the in-app one: the session's own link from the
+  session tools (in the desktop app, `get_session` gives `claude://claude.ai/epitaxy/local_<id>`). **Why:**
+  the in-app link opens only inside the desktop app, and the owner often reads over Remote Control.
 - **Take the id from the session list or from that session's own message.** Never make one up.
 - **Link only sessions the coordinator started, or that messaged it.**
 
