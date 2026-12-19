@@ -859,12 +859,12 @@ headless run fails with "Remote Control is inactive".
 desktop app that is `[session title](#local_<id>)`. **Why:** a "waiting for you" note named a session, and
 the owner had no way to open it from there.
 
-- **Say whether the owner can reach it away from the desktop,** next to the in-app link, which opens only
-  inside the desktop app. From the session tools (in the desktop app, `get_session`'s
-  `remoteControlState`): when Remote Control is on, say it is in the Claude app's session list under its
-  title; otherwise say it is on the desktop only. **Never give the session's `claude://` link:** read over
-  Remote Control on a phone, it opens as "unsupported link". **Why:** the owner often reads reports on
-  the phone.
+- **Give the title in plain text, the link marked "desktop", and how to find it on a phone:**
+  `Where: "<title>" · [desktop](<link>) · phone: find it by title`, or "not on the phone (Remote Control
+  off)". The link is the session's own from the session tools (in the desktop app, `get_session` gives
+  `claude://claude.ai/epitaxy/local_<id>` and `remoteControlState`). **Why:** the owner often reads
+  reports on the phone over Remote Control, where that link opens as "unsupported link", and finds the
+  session there by its title.
 - **Take the id from the session list or from that session's own message.** Never make one up.
 - **Link only sessions the coordinator started, or that messaged it.**
 
