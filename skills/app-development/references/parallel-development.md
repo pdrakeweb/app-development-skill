@@ -78,7 +78,7 @@ than they can keep track of.
 | The scripted full journey on minor and major releases (§4) | Five real runs of 18 to 21 minutes on two emulated phones. Three passed; two failed at the same upgrade step, on a screen the batch had added. **Its plan rule and its fake-device tests (§5) came from an audit that found weak checks by reading, not from a failing run** |
 | Dispatching work from the coordinator (§3a) | Tests of the sizing rules (13 cases), and one real dispatch: an ordinary feature change sized to the middle tier, sent to an idle session that had last worked on the same screens rather than a new one. **One run; the model-and-effort fit couldn't be checked from the tools** |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). Splits happened in production, one branch at a time, which is why retries now go in halves (§4 step 5). **Halving itself is not yet proven in production** |
-| A pre-release lane (§4) | Its static guard test; tests of the merge on a throwaway repository (up to date, merged, conflict aborted cleanly) and of the lane with fakes; two pre-releases built by hand with the same checks. **Not yet proven in production:** none has gone through the lane, or is known to have been installed |
+| A pre-release lane (§4) | Its static guard test; tests of the merge on a throwaway repository (up to date, merged, conflict aborted cleanly) and of the lane with fakes; two pre-releases built by hand with the same checks; **one built, checked and uploaded through the lane,** reported back to its worker. **Not yet confirmed:** installing one over the release, the next release installing over it, and the merge-first step (§4) in a real run |
 
 ---
 
