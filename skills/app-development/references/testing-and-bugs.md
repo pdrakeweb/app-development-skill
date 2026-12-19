@@ -230,6 +230,7 @@ because the same class comes back.
 | Every intro has a title; card bullets stay short | Check the content data, not the rendered screen |
 | Every answer can be edited later | Compare the list of questions with the list the edit page covers |
 | A message or pop-up that was removed stays removed | Assert that its text is gone |
+| No pop-up messages outside an allow-list (`product-ux.md` §6) | Search the source for the platform's pop-up calls (the platform skill names them), and fail on any not listed |
 | One next step, and no state without an exit | Walk every state through the pure function (`product-ux.md` §12) |
 | "Random" is fair | Simulate many runs and check the spread |
 | Hidden content is never rendered | Assert that the real text is absent from the view, not only invisible |
@@ -278,7 +279,7 @@ The corresponding fix instruction, once given, is typically just: *"Implement yo
 
 ## 5. UI/adaptive-layout review (screenshot-driven)
 
-For visual/UX findings specifically, tie every finding to a named screenshot file and a named API/pattern — not "the layout looks cramped" but "phone portrait `07_remote_portrait.png`: landscape-shaped layout crammed into portrait... should the screen lock landscape or use an adaptive stacked layout? (name the platform's window-size-class API)." Assign a severity (P0 critical / P1 high / P2 medium / P3 polish) per finding, same discipline as the code audit. Cover, at minimum: adaptive layout across orientations, edge-to-edge/insets handling, tablet space usage, design-system component fidelity vs. hand-rolled equivalents, dynamic color, back-gesture behavior, and keyboard insets on any text-entry screen.
+For visual/UX findings specifically, tie every finding to a named screenshot file and a named API/pattern — not "the layout looks cramped" but "phone portrait `07_remote_portrait.png`: landscape-shaped layout crammed into portrait... should the screen lock landscape or use an adaptive stacked layout? (name the platform's window-size-class API)." Assign a severity (P0 critical / P1 high / P2 medium / P3 polish) per finding, same discipline as the code audit. Cover, at minimum: adaptive layout across orientations, edge-to-edge/insets handling, tablet space usage, design-system component fidelity vs. hand-rolled equivalents, dynamic color, back-gesture behavior, keyboard insets on any text-entry screen, and pop-up messages: any the screen's own state could show instead, any that can't be dismissed, and any that covers stationary navigation (`product-ux.md` §6).
 
 Some of those stop being stylistic when the target OS release forces them, and should be graded **P0/P1, not polish**: forced edge-to-edge (unhandled insets are content hidden under the system bars, not a margin complaint) and orientation restrictions being ignored on large screens (a portrait-locked layout *will* be handed a landscape tablet window; screenshot the tablet rig specifically, because the phone rig cannot show this). The platform skill's currency reference says which apply and from which target version.
 
