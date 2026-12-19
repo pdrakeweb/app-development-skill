@@ -284,8 +284,17 @@ state. The screen only carries the answer out.
   back, and show the new time. Never sit at 99%.
 - **Background work stays quiet.** Only something the person started shows a spinner.
 - **A banner means someone must act.** It carries the button that does it. "Last synced" is not a banner.
-- **Success gets a brief message, not a pop-up to dismiss.** Once you have removed a pop-up, pin it with a guard test
-  so it can't come back.
+- **No pop-up messages by default** (snackbars, toasts and the like: a message that floats over the screen and
+  goes away by itself). They cover what is under them, often the navigation, until they time out. **Why:** the
+  owner of one app: "Generally they are a bad UI pattern and should be avoided."
+  - **Success needs no message** when the screen's own state shows the result: a check on the button, a count, a
+    status line.
+  - **An error is words on the page,** next to the control that failed, until the next try or until the person
+    leaves the page.
+  - **When one is truly needed, or the owner asks for one,** it can be dismissed (a tap, a swipe or an action)
+    and never covers stationary navigation: a bottom bar, a navigation rail, the floating action button. Place
+    it above them; never let it sit over them for its timeout. The platform skill says how.
+  - **Once you have removed a pop-up, pin it with a guard test** so it can't come back (`testing-and-bugs.md` §3e).
 - **A failure says what happened and what to do next.** Never show a raw exception.
 - **No control does nothing.** A disabled one says why.
 - **A checkmark means done and verified.** Write down what turns it off again, and whether it expires.
@@ -447,16 +456,18 @@ is a defect.
 13. Does every banner need someone to act, and say who?
 14. Does every control respond, every completion show feedback on the screen it lands on (`engagement.md` §4), and
     every failure name a next step?
+15. Is there no pop-up message where the screen could show the result itself, and can any that remains be
+    dismissed, clear of the navigation (§6)?
 
 **Trust**
-15. Was each privacy invariant checked by name, including notifications, file names and printouts?
-16. Does an upgrade over the last release keep everything and ask only what is new?
-17. With two devices: does the other one follow, and do both say the same?
+16. Was each privacy invariant checked by name, including notifications, file names and printouts?
+17. Does an upgrade over the last release keep everything and ask only what is new?
+18. With two devices: does the other one follow, and do both say the same?
 
 **Completeness**
-18. Did every rename, removal and restyle cover screens, prompts, documents, docs and tests?
-19. Are the spec, the decisions and the tests updated in the same change?
-20. Does the report say what was **not** checked, and what the owner should try on a real device?
+19. Did every rename, removal and restyle cover screens, prompts, documents, docs and tests?
+20. Are the spec, the decisions and the tests updated in the same change?
+21. Does the report say what was **not** checked, and what the owner should try on a real device?
 
 **Never claim a check you couldn't make.** "Passed on an emulator; please try it on your phone" is a complete
 answer. "Works on the phone" is not, unless it ran on one.

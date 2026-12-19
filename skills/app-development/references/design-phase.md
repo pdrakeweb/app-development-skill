@@ -286,7 +286,7 @@ invents its own toggle row, and the third invents another.
 | **Time and sequence** | Timeline rail with nodes (next, later, done, locked); a strip of periods (weeks, months, a year); calendar; countdown |
 | **Grouping and density** | Fold row with a count (now, later, done); a section that folds to one row with a check; key and value rows; pill or tag; avatar or ownership mark (mine, shared, theirs), with a halo over pictures (§5c) |
 | **Content** | Message bubble (something to send, or something said); quote or reflection block; thumbnail grid; media viewer; hidden or blurred content with an unlock; image placeholder; an illustration drawn from the tokens, and its small placements beside or behind a header and in a hero card's corner (§5c) |
-| **Feedback** | Snackbar, short and long; a confirmation that states the cost; a what's-new card; a permission-refused row with retry |
+| **Feedback** | An inline status line, a check on the button, an error next to its control; a pop-up message only where unavoidable, dismissible and clear of the navigation (`product-ux.md` §6); a confirmation that states the cost; a what's-new card; a permission-refused row with retry |
 
 ### Pass 2 · Invent the elements only this app has
 
