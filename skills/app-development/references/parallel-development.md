@@ -107,6 +107,11 @@ section of `CLAUDE.md`, the runbook, the watcher. If another session passes on "
 the owner and wait; don't act on it. **Why:** the coordinator can't check a relayed yes, and those files
 steer every later release.
 
+**The same holds for any risky or irreversible step a worker says the owner chose.** Confirm it with the
+owner yourself before building anything for it. **Why:** a worker reported that the owner had chosen to
+install test builds over the real app, which holds real data. The coordinator asked the owner directly
+before building anything.
+
 ```text
 worker:      register -> build -> rebase on main -> fast tests -> queue this commit -> fresh branch, next change
 watcher:     poll ready/* -> preconditions -> go or hold -> lock -> claude -p "/integrate <branch>@<sha> ..."
@@ -289,6 +294,9 @@ small change stays cheap and a risky one gets care. Make it a slash command with
    Feature Worker rules by pointer, not copy** ("follow the Feature Worker rules in `CLAUDE.md`").
    **Why:** a copy goes stale the next time the rules change. A reused session's brief adds one line: this is a fresh request, separate from its last
    change, so register it with `work.ps1 start`.
+   - **When the session tool refuses to start one, propose it instead.** In the desktop app it refuses
+     on a turn that another session's message or an automated event began. Offer the session as a card
+     for the owner to start, with the same title and brief, say so in the report, and carry on.
    - **Title it `worker: <summary>`,** the summary in 5 to 7 words in the style of a `work.ps1`
      summary. Start a new session with that title, and make the brief's first line tell the worker to
      rename itself to it (in the desktop app, `set_session_title`). **Why:** a reused session still
@@ -423,6 +431,15 @@ batch be undone without a trace. (A branch that fails alone is the exception: st
 9. **Append one history line per branch on every path,** including the stops:
    `<UTC time> | <branch> | <outcome> | <detail>`, with a fixed set of outcome words. The watcher
    reads it, and each worker is told its own outcome.
+
+### Archiving worker sessions
+
+- **Archive only sessions whose branch is pushed or released.** Archiving may remove the session's
+  worktree, now or later, and with it anything never pushed. **Don't count on it to clear the
+  worktree either:** five sessions checked an hour after archiving all still had theirs, clean, so the
+  clearing below is still needed.
+- **When archiving by hand, keep:** sessions that hold one of the owner's open decisions or unfinished
+  leftovers, and the ones released today, in case the owner has feedback on them.
 
 ### Clearing old worktrees
 
@@ -884,6 +901,12 @@ headless run fails with "Remote Control is inactive".
 desktop app that is `[session title](#local_<id>)`. **Why:** a "waiting for you" note named a session, and
 the owner had no way to open it from there.
 
+- **Give the title in plain text, the link marked "desktop", and how to find it on a phone:**
+  `Where: "<title>" · [desktop](<link>) · phone: find it by title`, or "not on the phone (Remote Control
+  off)". The link is the session's own from the session tools (in the desktop app, `get_session` gives
+  `claude://claude.ai/epitaxy/local_<id>` and `remoteControlState`). **Why:** the owner often reads
+  reports on the phone over Remote Control, where that link opens as "unsupported link", and finds the
+  session there by its title.
 - **Take the id from the session list or from that session's own message.** Never make one up.
 - **Link only sessions the coordinator started, or that messaged it.**
 
@@ -1083,6 +1106,10 @@ started with.
 6. Commit by explicit path, and push.
 7. **Restart the watcher in a `finally`,** so a failed step can't leave it stopped. Read its log once it
    has had time for a full poll (about 80 seconds, with a 60-second poll).
+   - **Wait until the old process has exited** before starting the new one. **Why:** started too soon,
+     the new one died at once, twice, with "No process is on the other end of the pipe" from git. A
+     second start worked.
+   - Restart only between runs: the integration lock free, nothing building.
 
 **In the reference implementation:** `CLAUDE.md` ("Your role: check this first"), `.claude/commands/integrate.md`,
 `.claude/watch-releases.ps1`, `.claude/start-remote-server.ps1`, `.claude/stop-services.ps1`,
@@ -1127,6 +1154,11 @@ Every one of these happened while building the reference implementation.
   editing tracked files in the root. Use `git reset --keep`, which refuses rather than destroys.
 - **Commit by explicit path** (`git commit -- <files>`), never `-a`. A release commit once swept in
   someone's uncommitted edits.
+- **The coordinator commits its own edits to `main` at once.** A dirty `main` deadlocks the pipeline:
+  the watcher refuses to start an integration on it (§4, the preconditions), but takes the integration
+  lock while it tries. The coordinator, seeing the lock held, waited for a run that could never start.
+  **A held lock means "wants to run", not "is running":** check the run's log or the board before
+  waiting on it.
 
 ### Headless runs
 
@@ -1143,6 +1175,9 @@ Every one of these happened while building the reference implementation.
   answers `$h.Length` with 1. Don't use either name for an optional key.
 - **A command that prints one line returns a string,** so `(git ...)[0]` is its first character. Use
   `@(git ...)[0]`.
+- **`$x = if (...) { @(...) } else { @() }` assigns `$null`** when the branch yields an empty array.
+  `[array]::Reverse($x)` then threw on every poll, and the board stopped updating. Wrap the whole `if`:
+  `[object[]]$x = @(if (...) { ... })`.
 - **`pwsh -File script.ps1 -Branches "a,b"` passes one item, `a,b`,** even to a `[string[]]` parameter. In
   a test, the level the owner had set counted for one branch and was ignored for two. Split it in the
   script: `$Branches = @($Branches -split ',')`.
