@@ -78,7 +78,7 @@ than they can keep track of.
 | The scripted full journey on minor and major releases (§4) | Five real runs of 18 to 21 minutes on two emulated phones. Three passed; two failed at the same upgrade step, on a screen the batch had added. **Its plan rule and its fake-device tests (§5) came from an audit that found weak checks by reading, not from a failing run** |
 | Dispatching work from the coordinator (§3a) | Tests of the sizing rules (13 cases), and one real dispatch: an ordinary feature change sized to the middle tier, sent to an idle session that had last worked on the same screens rather than a new one. **One run; the model-and-effort fit couldn't be checked from the tools** |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). Splits happened in production, one branch at a time, which is why retries now go in halves (§4 step 5). **Halving itself is not yet proven in production** |
-| A pre-release lane (§4) | Its static guard test, and two pre-releases built by hand with the same checks. **Not yet proven in production:** none has gone through the lane, or is known to have been installed |
+| A pre-release lane (§4) | Its static guard test; tests of the merge on a throwaway repository (up to date, merged, conflict aborted cleanly) and of the lane with fakes; two pre-releases built by hand with the same checks. **Not yet proven in production:** none has gone through the lane, or is known to have been installed |
 
 ---
 
@@ -155,8 +155,8 @@ These go in `CLAUDE.md`, in the role section. Workers read them from committed `
   3. `work.ps1 queue` (below). Never push a `ready/` ref by hand.
   4. Tell the person the branch is queued. Commit nothing more to it.
 - **Pre-release:** only when the owner or the approved plan calls for one, commit, then ask for a
-  pre-release of the branch (§4). The coordinator reports back with the link. It never replaces
-  queueing.
+  pre-release of the branch (§4); asking merges the main line in first. The coordinator reports back
+  with the link. It never replaces queueing.
 - **The next change doesn't wait for the last one,** but don't start one unasked. `main` doesn't have
   the queued change yet: if the next one builds on it, wait for the outcome (§8), then rebase first.
 - **If `INTEGRATION_FAILURE.md` is on the branch,** the coordinator rejected it. Read it, fix the
@@ -515,9 +515,15 @@ the release queue.
 - **Installs over the real app.** Same application id and signing key; version name
   `<latest release>.N`, keeping the latest release's version code, so the next real release installs
   over it. N counts per base release and is never reused.
-- **Refuse rather than harm data.** Build it only if the commit contains the latest release, and its
-  stored-data schema is no newer than that release's. Otherwise the real app couldn't read the data
-  again afterwards.
+- **Always on the latest release.** Asking merges the main line into the branch first, testing again
+  when the merge changed anything and stopping on a conflict for the worker to resolve, so a feature is
+  never tried on an old release. If a release lands after the ask, the build merges that release into
+  its own build checkout only, never into the branch and never pushed, and the report names the release
+  merged in ("with v1.4.2 merged in"). A conflict there refuses the build and sends the worker to merge
+  the main line and ask again. **Why:** the owner wants a feature always tried on top of the latest
+  release, not refused or tested against an old one.
+- **Refuse rather than harm data:** refuse if its stored-data schema is newer than the latest
+  release's. Otherwise the real app couldn't read the data again afterwards.
 - **Releases first.** The lane runs only when no release is queued and the integration lock is free, one
   build at a time, in its own detached checkout. It runs the unit tests, builds, checks the artifact
   (id, version name and code, signer), uploads it to a separate pre-release folder (§8), records it, and
@@ -528,6 +534,7 @@ the release queue.
   run the store bundle task, or use the release folder or file name.
 - **By hand** when the automation can't: the same checks in the same order, then upload and record it the
   same way.
+- **Restart the watcher** after changing the lane: it keeps running the version it started with (§12).
 
 ---
 
