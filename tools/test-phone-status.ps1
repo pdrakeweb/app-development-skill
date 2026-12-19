@@ -7,7 +7,7 @@ function Check([string]$name, $got, $want) {
 }
 $now = [datetime]::new(2026, 12, 18, 20, 0, 0, [DateTimeKind]::Utc)
 function Entry($hoursAgo, $branch, $outcome) { [ordered]@{ when = $now.AddHours(-$hoursAgo).ToString('yyyy-MM-dd HH:mm'); branch = $branch; outcome = $outcome; title = 'Secret title'; detail = 'abc123' } }
-$board = [ordered]@{ repo = 'Ember'; latest = 'v1.4.1'; holding = $true; checked = '2026-12-18T19:59:30Z'
+$board = [ordered]@{ repo = 'MyApp'; latest = 'v1.4.1'; holding = $true; checked = '2026-12-18T19:59:30Z'
     working = @(
         [ordered]@{ branch = 'a'; title = 'Secret title'; status = 'busy'; late = $true }
         [ordered]@{ branch = 'b'; title = 'Secret title'; status = 'paused'; late = $false }
@@ -32,7 +32,7 @@ Check 'heartbeat time' $s.checked '2026-12-18T19:59:30Z'
 $json = $s | ConvertTo-Json -Depth 4 -Compress
 Check 'no titles, branches or details in it' ($json -match 'Secret|"branch|abc123|q1') 'False'
 
-$empty = Get-PhoneStatus ([ordered]@{ repo = 'OpenHelm' }) $true $now
+$empty = Get-PhoneStatus ([ordered]@{ repo = 'OtherApp' }) $true $now
 Check 'an empty board counts nothing' "$($empty.working)$($empty.queued)$($empty.testing)$($empty.fix)$($empty.week)" '00000'
 Check 'an empty board has no next release' ($null -eq $empty.next) 'True'
 Check 'blocked' $empty.blocked 'True'

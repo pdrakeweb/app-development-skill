@@ -978,7 +978,7 @@ implementation.)
 - **What it carries:** the lane counts (in progress, late, waiting for the owner, queued, testing, needs
   a fix), the latest release and when, releases this week, the next release with its start, end and
   number of changes, whether the queue is held or blocked, and the heartbeat time.
-- **One gist for every repository, one file each** (`ember.json`). The id lives outside the
+- **One gist for every repository, one file each** (`<repo>.json`). The id lives outside the
   repository, in `~/.coordinator-status/gist-id` (or `$env:COORDINATOR_STATUS_GIST`), so a second
   project's watcher writes into the same gist and the widget finds it with no change. The first send
   creates the gist and passes its id to `-Notify`, for the owner to give to the widget.

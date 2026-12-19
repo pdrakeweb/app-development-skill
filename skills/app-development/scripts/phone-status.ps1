@@ -55,7 +55,7 @@ $script:PhoneStatus = @{ Sig = ''; Sent = [datetime]::MinValue; Retry = [datetim
 
 # Send the summary when it's due. Returns at once: gh runs in a thread job, so a slow or failing gh never holds up a
 # poll, and its result is read on the next call. A failure is logged and retried after 5 minutes.
-# - One gist for every watcher on the machine, one file per repository (ember.json). Its id: $env:COORDINATOR_STATUS_GIST,
+# - One gist for every watcher on the machine, one file per repository (<repo>.json). Its id: $env:COORDINATOR_STATUS_GIST,
 #   or the file $IdFile, outside any repository. With neither, the first send creates a secret gist, saves its id there,
 #   logs it and hands it to -Notify once, so the owner can give it to the widget. Delete the file to start a new gist.
 # - -Log and -Notify each take one message.
