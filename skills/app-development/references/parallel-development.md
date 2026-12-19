@@ -1055,6 +1055,10 @@ started with.
 6. Commit by explicit path, and push.
 7. **Restart the watcher in a `finally`,** so a failed step can't leave it stopped. Read its log once it
    has had time for a full poll (about 80 seconds, with a 60-second poll).
+   - **Wait until the old process has exited** before starting the new one. **Why:** started too soon,
+     the new one died at once, twice, with "No process is on the other end of the pipe" from git. A
+     second start worked.
+   - Restart only between runs: the integration lock free, nothing building.
 
 **In the reference implementation:** `CLAUDE.md` ("Your role: check this first"), `.claude/commands/integrate.md`,
 `.claude/watch-releases.ps1`, `.claude/start-remote-server.ps1`, `.claude/stop-services.ps1`,
@@ -1120,6 +1124,9 @@ Every one of these happened while building the reference implementation.
   answers `$h.Length` with 1. Don't use either name for an optional key.
 - **A command that prints one line returns a string,** so `(git ...)[0]` is its first character. Use
   `@(git ...)[0]`.
+- **`$x = if (...) { @(...) } else { @() }` assigns `$null`** when the branch yields an empty array.
+  `[array]::Reverse($x)` then threw on every poll, and the board stopped updating. Wrap the whole `if`:
+  `[object[]]$x = @(if (...) { ... })`.
 - **`pwsh -File script.ps1 -Branches "a,b"` passes one item, `a,b`,** even to a `[string[]]` parameter. In
   a test, the level the owner had set counted for one branch and was ignored for two. Split it in the
   script: `$Branches = @($Branches -split ',')`.
