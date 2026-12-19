@@ -295,6 +295,10 @@ state. The screen only carries the answer out.
     and never covers stationary navigation: a bottom bar, a navigation rail, the floating action button. Place
     it above them; never let it sit over them for its timeout. The platform skill says how.
   - **Once you have removed a pop-up, pin it with a guard test** so it can't come back (`testing-and-bugs.md` §3e).
+  - **In one app** about 45 pop-up calls came out. Successes became state: a check on the button, "Copied" for 2
+    seconds, counts. Errors went under the control that failed, or one line per page above the bottom button and
+    the navigation bar, built once as a shared component. A guard test fails if the pop-up API comes back, and a
+    closing card that had sat over the navigation bar moved above it.
 - **A failure says what happened and what to do next.** Never show a raw exception.
 - **No control does nothing.** A disabled one says why.
 - **A checkmark means done and verified.** Write down what turns it off again, and whether it expires.
