@@ -52,6 +52,19 @@ else
   printf '      pwsh not installed - skipping the release plan test\n'
 fi
 
+# ---- phone status ------------------------------------------------------------
+head_ "Phone status"
+# Its pure half: the summary, what counts as a change, when to send. No gh, no network.
+if command -v pwsh >/dev/null 2>&1; then
+  if out="$(pwsh -NoProfile -File tools/test-phone-status.ps1)"; then
+    ok "phone status ($(printf '%s\n' "$out" | grep -c '^ok') checks)"
+  else
+    bad "phone status:"; printf '%s\n' "$out" | grep -v '^ok' | sed 's/^/        /'
+  fi
+else
+  printf '      pwsh not installed - skipping the phone status test\n'
+fi
+
 # ---- JSON --------------------------------------------------------------------
 head_ "JSON"
 if need python3; then
