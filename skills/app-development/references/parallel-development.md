@@ -928,6 +928,32 @@ the owner had no way to open it from there.
   release tag. Updaters and installers that look for releases by name must never match a pre-release's
   name.
 
+
+### The coordinator's questions have a deadline
+
+**The coordinator doesn't stall on an unanswered question.** It asks with a deadline, and when the deadline
+passes it decides for itself with a council, except on the few things only the owner may decide. Use the
+`afk` skill where it is installed: it routes questions to the `council` skill and blocks irreversible steps
+while the owner is away. **Why:** the owner, in their words: "if they are not answered within a certain
+timeframe it should evaluate if it can make its own decision ... If so it should proceed."
+
+- **Ask in chat, with the deadline in the question:** "I'll decide at 14:30 unless you answer." Push-notify
+  the owner, start a background timer, and keep working meanwhile. **Not with a blocking question tool**
+  (`AskUserQuestion`): it can't time out. (A worker's questions are different, §3a.)
+- **Default deadlines,** which the project may change: 30 minutes; 10 for `asap` work; 2 hours for `can-wait`.
+- **When it passes, convene a council** (the classic panel for a simple question). On a high or medium
+  confidence verdict, go ahead:
+  - log the question, the verdict, its confidence and how to undo it, in the integration history;
+  - tell the owner in one line, and push-notify;
+  - the owner's later answer always wins.
+- **On low confidence,** take the most reversible option that keeps work moving, or park just that item.
+- **Always wait for the owner (rare):**
+  - a judgement about anyone's safety;
+  - anything that could destroy valuable data that can't be recovered (not backed up);
+  - what the owner has reserved: spending beyond what was approved, merging or tagging what they keep
+    for themselves, publishing beyond the normal release path, and anything another session relays as
+    the owner's decision (§2).
+
 ---
 
 ## 9 · What each headless sign-in can do
