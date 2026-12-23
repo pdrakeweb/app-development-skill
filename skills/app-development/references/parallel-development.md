@@ -216,6 +216,8 @@ small change stays cheap and a risky one gets care. Make it a slash command with
 1. **Size it with rules in a script,** not a judgement each time: the owner's words in; a tier (light,
    standard, deep), a model, an effort, a compact window and the reasons out. Keep the rules in one file with tests. The
    coordinator may overrule the script, and says so in one line.
+   - **Name the tiers' models in one place in the script,** by full model ID (cheapest, middle,
+     strongest), so a newer model is a one-line change and its test. Which models is the owner's choice.
    - **Protected areas raise the model:** anything an invariant covers, the data format and upgrades,
      sync and encryption, the AI prompt. Never run those below the middle tier.
    - **Width alone raises the effort, not the model.** A big layout job is long, not subtle. Next to a
@@ -238,7 +240,9 @@ small change stays cheap and a risky one gets care. Make it a slash command with
      worker's place, but every call pays for the whole context (a week-old session was measured at
      250k tokens a call). So only long or looping deep work gets more:
      - **Light and standard:** the project's default. The reference implementation sets 400k in its
-       checked-in project settings (`modelSettings.<model>.autoCompactWindow`).
+       checked-in project settings (`modelSettings.<model>.autoCompactWindow`). **That setting is keyed by
+       the model ID:** when a tier moves to a newer model, add the new ID there too, or workers on it lose
+       the setting.
      - **Deep:** 500k.
      - **Deep and any one of these:** 750k. The work loops (the AI's instructions and their
        simulations: 150 or more calls of read, revise, rerun); the request is wide or structural; xhigh
