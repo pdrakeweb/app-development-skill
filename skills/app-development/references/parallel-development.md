@@ -74,6 +74,7 @@ than they can keep track of.
 | Longer holds (§7) | Tests, and **one real hold past the old limits, which didn't pay:** three finished branches waited 16 minutes for work that didn't arrive in time. The normal cap then went down to 1.5 cycles, and a missed hold became the last. **Neither has been seen in a real run yet** |
 | Clearing old worktrees (§4) | Tests on throwaway worktrees. **Not yet run on real ones** |
 | The settle time (§7) | Tests, and a replay of two days of arrivals. **No release has waited for it yet** |
+| Release locks (§7) and the board's write request (§10) | Planner tests; the real server, planner and page run together on made-up work; real mouse drags in a browser; refused requests (no origin, wrong origin, wrong key, wrong content type, unknown branch); one lock and unlock on the live board. **No release has been held by a lock yet** |
 | Building the release once, and smoke-testing that build (§5) | Eight real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
 | The scripted full journey on minor and major releases (§4) | Five real runs of 18 to 21 minutes on two emulated phones. Three passed; two failed at the same upgrade step, on a screen the batch had added. **Its plan rule and its fake-device tests (§5) came from an audit that found weak checks by reading, not from a failing run** |
 | Dispatching work from the coordinator (§3a) | Tests of the sizing rules (13 cases), and one real dispatch: an ordinary feature change sized to the middle tier, sent to an idle session that had last worked on the same screens rather than a new one. **One run; the model-and-effort fit couldn't be checked from the tools** |
@@ -167,6 +168,13 @@ These go in `CLAUDE.md`, in the role section. Workers read them from committed `
 - **If `INTEGRATION_FAILURE.md` is on the branch,** the coordinator rejected it. Read it, fix the
   cause, `git rm` the report, and queue again. **Skip the rebase** if the report says the branch was
   reverted on `main`: the coordinator reapplies its earlier merge itself (§4).
+- **Every question for the owner goes through the question tool** (`AskUserQuestion`), including a closing
+  "Do you want me to...?" and a yes needed before going on. **Why:** the tool alerts the owner and the
+  board shows the session as waiting (§10). A question written into a message alerts nobody, and the
+  session just looks idle.
+  - Put what the owner needs to decide in the question itself, the recommended choice first.
+  - Ask once the report is written, and never end a turn on an open question.
+  - No decision needed? Don't ask.
 - **Never end a turn waiting on a command you didn't start in the background yourself.** A call that
   outlives its timeout is moved to the background, and the notice that should wake the session may not
   come. Give long calls the longest timeout, start anything longer in the background from the first
@@ -309,11 +317,9 @@ small change stays cheap and a risky one gets care. Make it a slash command with
      skill (the classic panel for a simple question; `user-calibration.md` §11) and acts on a high or
      medium confidence verdict, saying in one line what it decided. It asks the owner when confidence
      is low, when the question is the owner's taste or the owner's decision, or whenever it would
-     rather ask: asking is always welcome. It asks with the question tool (`AskUserQuestion`), never
-     with questions written into a message. **Why:** the owner is often elsewhere when dispatched work
-     runs, and a council answers in minutes. A question asked with the tool shows as waiting for an
-     answer; one written into a message doesn't. A council informs a decision but never makes the
-     owner's.
+     rather ask: asking is always welcome, with the question tool (§3). **Why:** the owner is often
+     elsewhere when dispatched work runs, and a council answers in minutes. A council informs a
+     decision but never makes the owner's.
 5. **Log it, then report in a fixed shape.** Append a row to a dispatch log in the pipeline's state
    folder: time, request, session, branch, tier, model, effort and the expected minutes. Then report:
 
@@ -586,6 +592,10 @@ takes under a minute, and a release about ten.
   release (§7), and the coordinator asks before it bumps the version (§4), so they can't disagree.
 - **Three exit codes:** 0 passed, 1 the change failed, 2 infrastructure (retry it). One failure code
   makes the coordinator revert good features for a flaky test device.
+- **A check for a running app treats empty output as "not running",** and reports that as a failure.
+  **Why:** the process lookup prints nothing when the app isn't there. A smoke test called a string
+  method on that nothing and crashed, so the suite ended without its failure report and the coordinator
+  had to find the cause in the logs.
 
 **The central checks are the ones workers must not run:**
 
@@ -794,6 +804,28 @@ That replay covers two days and leaves out holds for registered work, so the rea
 minutes each release saved costs about 25 minutes of waiting, spread over all the branches. That is slightly
 more than the 2C the hold rule allows, so it is worth it only if tokens matter more to you than speed.
 
+### The owner can lock a change into a release
+
+On the board (§10), the owner puts an in-progress or queued change into a particular release. **That
+release then waits for it, with no deadline:** no cap, and a missed hold doesn't end it. A change locked
+into a later release stays out of the earlier ones. **Why:** the hold arithmetic weighs minutes. It can't
+know that two changes belong together, or that the owner wants one in the next build.
+
+- **A lock is a place in line, not a version:** 0 is the next release to start, 1 the one after. **Why:**
+  version numbers move. If an `asap` change takes the number first, the locked change is still in the
+  release it was put in, one number later.
+- **These still go ahead of a held release:** `asap` work, a retry after a failed batch, "release now", and
+  changes that don't reach the app. An `asap` change locked into a later release waits its turn.
+- **A release in testing is closed.** Refuse the move and say so on the board.
+- **A lock ends** when its change is released or sent back, when it is no longer queued or registered, or
+  when the owner unlocks it.
+- **Locked work counts as coming even when its session is late, idle or waiting for the owner.** Give it a
+  guess for its remaining time (30 minutes in the reference implementation), and call the end of the hold
+  probable.
+- In the script: pass the locks as `$Pins` to the decision and the forecast. Run `Resolve-Pins` on every
+  poll, and `Step-Pins` when a release starts. A hold for a lock comes back with `Pinned` set: don't give it
+  the deadline that a missed hold is judged by.
+
 ### Measure the pipeline before tuning it
 
 **Read its own run-time log first:** minutes per step, minutes per release, and branches per release. Count
@@ -952,7 +984,7 @@ timeframe it should evaluate if it can make its own decision ... If so it should
 
 - **Ask in chat, with the deadline in the question:** "I'll decide at 14:30 unless you answer." Push-notify
   the owner, start a background timer, and keep working meanwhile. **Not with a blocking question tool**
-  (`AskUserQuestion`): it can't time out. (A worker's questions are different, §3a.)
+  (`AskUserQuestion`): it can't time out. (A worker's questions are different, §3.)
 - **Default deadlines,** which the project may change: 30 minutes; 10 for `asap` work; 2 hours for `can-wait`.
 - **When it passes, convene a council** (the classic panel for a simple question). On a high or medium
   confidence verdict, go ahead:
@@ -991,14 +1023,19 @@ timeframe it should evaluate if it can make its own decision ... If so it should
 
 ## 10 · The board
 
-One HTML page that answers "what is happening?" at a glance: lanes for in progress, queued, testing,
-needs a fix and done; the current plan ("Holding until about 10:52: sharing one release with X"); and
+One HTML page that answers "what is happening?" at a glance: lanes for in progress, needs input, queued,
+testing, needs a fix and done; the current plan ("Holding until about 10:52: sharing one release with X"); and
 a release log.
 
 **Three boxes at the top:** the latest release, the next one with its countdown, and how old the data
-is. **Why:** the same facts in one line of phrases were hard to pick out.
+is. **Why:** the same facts in one line of phrases were hard to pick out. A row for each later release
+follows. **Every release box lists its changes by title,** each planned one with its state (in progress,
+needs input, queued, testing), and names what it is held for.
 
-**Every card leads with a short title,** with the branch name under it. **Why:** branch names alone
+**A session waiting for the owner gets a banner and its own lane,** whether or not it has work registered.
+The banner opens the session. Go by the session's own waiting status, never by idleness (§7).
+
+**Every card leads with a short title,** with its branch and worker under it. **Why:** branch names alone
 don't tell the owner what was done.
 
 - The title is the worker's registered summary, or else the subject of the branch's first own commit,
@@ -1015,7 +1052,7 @@ don't tell the owner what was done.
   frozen copy that can't load a second one, so the owner saw an empty board.
 - **Serve it over HTTP too, for that pane.** An ordinary browser refreshes the file by itself.
   - **Loopback only, under a random key in the path,** which keeps out other accounts and web pages.
-    Serve the board's own files and nothing else.
+    Serve the board's own files and nothing else, and take one write request (below).
   - **Bind to `127.0.0.1`, and check what is really listening.** .NET's `HttpListener` given a
     `localhost` prefix listens on every interface. A `TcpListener` on the loopback address doesn't.
   - **Don't let a connection that sends nothing block the rest.** Browsers open spare ones.
@@ -1062,11 +1099,37 @@ version it is expected in, beside its state ("held to share a release", "waiting
 - **Replay the same wait decision forward** (§7), with the registered finish times and the learned run
   times. **Why:** a separate estimate would sooner or later disagree with what the watcher does.
 - Keep it a pure function with tests.
-- Work that is waiting on the owner gets no forecast.
+- Work that is waiting on the owner gets no forecast, unless it is locked into a release (§7).
 
-**Make names into links.** A branch opens its worktree in VS Code
-(`vscode://file/<path>?windowId=_blank`), or its GitHub page if it has no worktree. A commit hash opens
-the commit on GitHub.
+**The owner locks a change into a release here** (§7) in any of three ways: drag it to a release box, click
+the release it is expected in, or choose one from a list on its card. Offer one release beyond those
+planned, so a change can be moved out of all of them.
+
+- **Always offer a way that needs no dragging.** Dragging doesn't work from a keyboard, and is awkward on a
+  phone.
+- **Don't redraw during a drag,** or while a list on a card is open. The refresh would replace the card in
+  hand.
+- **Don't move the drop targets when a drag starts.** The first version did, and the drop missed. **Only a
+  real mouse drag found it;** simulated events passed. If the targets are scrolled out of view, bring them
+  into view and leave everything else where it is.
+- **Make links inside a card undraggable,** so a drag takes the card.
+- **Say what happened on the page:** locked, unlocked, or refused and why. If the request got no answer, say
+  that the watcher may not be running.
+
+**That lock is the only thing the page can ask for.** Everything else on it is read-only.
+
+- **The server accepts it only at the secret address and from the page's own origin,** as JSON, at most 1,000
+  bytes. **Why the origin too:** any web page open on the machine can send requests to a loopback port.
+- **The server only writes it down,** one file per request. The watcher checks it before anything changes:
+  the branch is queued or registered and not in testing, and the release is on the board and still open.
+- **The watcher looks for requests every second,** between polls and during a run, so a drop shows within
+  seconds.
+
+**Make names into links, the branch and the worker separately.** A branch opens its worktree in VS Code
+(`vscode://file/<path>?windowId=_blank`), or its GitHub page if it has no worktree. A worker opens its
+session in the desktop app (`claude://claude.ai/epitaxy/local_<id>`, from `hostSessionId` in the session
+registry); keep the id with the branch, so the link outlives the session. A commit hash opens the commit on
+GitHub.
 
 **A claude.ai artifact can show the same page elsewhere,** reading from a page database. **Its limit:
 the database asks for approval on every write, and nothing unattended may answer that.** Not a
@@ -1237,6 +1300,8 @@ Every one of these happened while building the reference implementation.
 - **An empty PowerShell result can arrive as one blank item.** Passed to a function it becomes `$null`,
   and piping `$null` runs the loop once, even inside `@()`. Every poll of an empty queue failed on it.
   Filter first: `$refs | Where-Object { $_ } | ForEach-Object { ... }`.
+- **A command that prints nothing returns `$null`, and a method call on that ends the script.** Quote it
+  first: `"$(<command>)".Trim()`. It crashed the smoke test (§5).
 - **`.Count` and `.Length` exist on every PowerShell object.** A hashtable without a `Length` key still
   answers `$h.Length` with 1. Don't use either name for an optional key.
 - **A command that prints one line returns a string,** so `(git ...)[0]` is its first character. Use
@@ -1284,3 +1349,7 @@ Every one of these happened while building the reference implementation.
   device's cores, one release's device took almost 6 minutes to get going instead of about 1, and the
   next run's never booted in time. Run side experiments one at a time, at the lowest priority, and
   shut them down whenever the pipeline's device is running.
+- **Workers' own test devices (§3) can starve it too.** With two of them running, a release's smoke test
+  found system apps not responding and the app never launched. The retry passed. That is one case, and the
+  CPU wasn't measured. Stop a finished worker's devices before a retry, and treat a starved device as
+  infrastructure (exit 2), not a failed change.
