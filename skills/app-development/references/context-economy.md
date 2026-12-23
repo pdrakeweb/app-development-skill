@@ -168,21 +168,24 @@ command's own flags (`python -I`, say) as its own parameters.
 
 ### A build that looks busy but has hung
 
-**A finished build can look as if it is still running.** When a run has to start the build tool's
-background daemon, the daemon can inherit the caller's output handle and outlive the run. Whatever reads
-that output (a pipe into `tail`, a wrapper waiting for the stream to close) then waits for the daemon,
-which doesn't exit. A run that reuses a daemon finishes normally, so it happens only sometimes and looks
-like a slow build. **Why:** a test run piped into `tail` had finished, but its task showed as running for
-over 20 minutes, until the owner asked. The same fault held the release watcher for about 29 minutes that
-evening. Seen with Gradle on Windows; the platform skill has the detail and the fix.
+**A finished build can look as if it is still running.** The case reproduced: a wrapper script sends
+the build to a log file while its own output is a pipe, and the run has to start the build tool's
+background daemon. The daemon gets hold of the wrapper's pipe and outlives the run, so whatever reads that
+pipe waits for a daemon that doesn't exit. A run that reuses a daemon finishes normally, so it happens only
+sometimes and looks like a slow build. **Why:** a test run piped into `tail` had finished, but its task
+showed as running for over 20 minutes, until the owner asked. The same fault held the release watcher for
+about 29 minutes that evening. Seen with a PowerShell wrapper around Gradle on Windows; a plain pipe from
+another shell, and a Node wrapper, didn't hang in the same tests. The platform skill has the detail and
+the fix.
 
 - **The signs:** no verdict at about twice the usual time. The shell is alive but its build process is
   gone, and the build's own log says it finished. The daemon started a second or so after the task.
 - **How to avoid it:**
   1. **Run builds and tests alone:** not piped into `tail`, `head` or `grep`, and not chained after edits.
-     To trim, write to a file, then read the file in a separate step.
-  2. **Use the wrappers above,** so nobody needs a pipe. A wrapper keeps the full log in a file and must
-     not hand its own output to children that outlive it.
+     To trim, write to a file, then read the file in a separate step. A cheap precaution, and a pipe
+     hides the build's exit code anyway.
+  2. **Use the wrappers above,** so nobody needs a pipe. A wrapper that keeps the full log in a file must
+     not let the processes it starts inherit its own output handles (the platform skill says how).
   3. **Give unattended callers a time limit** (a watcher, a coordinator): output to a file, wait for that
      process only, never for its descendants, and on timeout stop it and return a code of its own (124).
   4. **One run at a time per checkout.** Settle a silent one before starting another.
@@ -203,8 +206,8 @@ Rules that go in the generated `CLAUDE.md` (the platform skill's bootstrapping r
 block):
 
 - Run tests through the test wrapper. Never run the raw test task and read its output.
-- Run builds and tests on their own, never piped into `tail`, `head` or `grep` (above: a pipe can hang on
-  the build tool's daemon).
+- Run builds and tests on their own, never piped into `tail`, `head` or `grep`: a pipe hides the exit code,
+  and through a wrapper it can hang on the build tool's daemon (above).
 
 - Fix from the printed failure. For more, grep the saved log with a narrow pattern, or read it
   with an offset and limit. Do not re-run a build to "see more".
