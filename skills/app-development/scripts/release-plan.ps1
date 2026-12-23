@@ -82,10 +82,38 @@ function Get-RemainingMinutes([double]$Estimate, [double]$Elapsed, [double]$Corr
     [Math]::Max(2.0, 0.25 * $Elapsed)
 }
 
+# ---- release locks ----
+
+# The owner locks a branch into a particular release on the board (section 10). $Pins maps a branch to that release's place
+# in line: 0 is the next one to start, 1 the one after. Places, not versions, so a version number that changes moves
+# nothing. The release waits until every branch locked into it is queued; a branch locked into a later one stays out.
+function Get-Pin($Pins, [string]$Branch) { if ($Pins -and $Pins.ContainsKey($Branch)) { [int]$Pins[$Branch] } else { 0 } }
+
+# The locks as they stand now: gone when the branch is neither queued nor registered, and moved up while nothing at all
+# would go in the next release. Call it on every poll, and save the result.
+function Resolve-Pins($Pins, $Queue, $Incoming) {
+    $all = @(@($Queue) + @($Incoming) | Where-Object { $_ } | ForEach-Object { $_.Branch })
+    $p = @{}; if ($Pins) { foreach ($k in @($Pins.Keys)) { if ($all -contains $k) { $p[$k] = [Math]::Max(0, [int]$Pins[$k]) } } }
+    if ($p.Count -and -not @($all | Where-Object { (Get-Pin $p $_) -eq 0 }).Count) {
+        $min = ($p.Values | Measure-Object -Minimum).Minimum; foreach ($k in @($p.Keys)) { $p[$k] -= $min }
+    }
+    $p
+}
+
+# The locks once a release with $Go has started: each later one moves up a place, unless the release went ahead of the one
+# in line ($Jump, from the decision: as soon as possible, or a retry) or left out a branch locked into it ("release now").
+# Not for a run that cuts no release: there, only drop the locks of the branches that went.
+function Step-Pins($Pins, $Go, [bool]$Jump = $false) {
+    $p = @{}; if ($Pins) { foreach ($k in @($Pins.Keys)) { if (@($Go) -notcontains $k) { $p[$k] = [int]$Pins[$k] } } }
+    if (-not $Jump -and -not @($p.Values | Where-Object { $_ -eq 0 }).Count) { foreach ($k in @($p.Keys)) { $p[$k]-- } }
+    $p
+}
+
 # ---- go or hold ----
 
 # $Queue:    @{ Branch; Urgency (asap|normal|can-wait); Release ($false: docs or tooling); Waited; Solo }, oldest first
-# $Incoming: @{ Branch; Urgency; Remaining }
+# $Incoming: @{ Branch; Urgency; Remaining }. Include locked work however late or idle it is, with a guess for Remaining: a
+#            branch that is in neither list loses its lock.
 # $Cycle:    minutes for a release with one branch (Get-RunModel's One)
 # $SaveFactor: how many cycles' worth of minutes a saved release counts for. 1 counts only the time; 2 also allows for the
 #            coordinator session's tokens. With the caps below, it sets how long one hold can be.
@@ -94,27 +122,47 @@ function Get-RemainingMinutes([double]$Estimate, [double]$Elapsed, [double]$Corr
 #            arrivals before setting it: every release pays for it.
 # $NoHold:   an earlier hold for registered work ran out before its work queued, so don't start another for this
 #            queue. The watcher keeps that state and clears it when a release starts (section 7).
+# $Pins:     the release locks, from Resolve-Pins. A hold for one has no cap and no deadline, and ignores $NoHold.
 # Returns @{ Go = the branches to integrate now (may be empty); WaitFor = branches held for, or the queued branches
-#            themselves while they settle; WaitMinutes; Why }
+#            themselves while they settle; WaitMinutes; Why; Pinned = $true when held for a lock; Jump = $true when it goes
+#            ahead of the release in line }
 #
 # Going now finishes what's queued after one cycle, and whatever arrives meanwhile waits for that cycle to end and then
 # needs a second one. Waiting r minutes delays each queued branch by r, spares the arrivals that wait, and saves one
 # whole cycle, counted $SaveFactor times. Wait only when the saving is larger.
-function Get-ReleaseDecision($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNow = $false, [double]$SaveFactor = 2.0, [double]$Settle = 0, [bool]$NoHold = $false) {
-    $q = @($Queue | Where-Object { $_ }); $in = @($Incoming | Where-Object { $_ })
+function Get-ReleaseDecision($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNow = $false, [double]$SaveFactor = 2.0, [double]$Settle = 0, [bool]$NoHold = $false, $Pins = $null) {
+    $q = @($Queue | Where-Object { $_ }); $in = @($Incoming | Where-Object { $_ }); $anyQueued = [bool]$q.Count
+    if ($Pins -and $Pins.Count) {
+        $q = @($q | Where-Object { (Get-Pin $Pins $_.Branch) -eq 0 }); $in = @($in | Where-Object { (Get-Pin $Pins $_.Branch) -eq 0 })
+    }
+    $need = @($in | Where-Object { $Pins -and $Pins.ContainsKey($_.Branch) } | Sort-Object { $_.Remaining })   # locked into this release, not queued yet
+    $first = if ($need.Count) { $need[-1] } else { @($in | Sort-Object { $_.Remaining })[0] }
     $registered = [bool]$in.Count; if ($NoHold) { $in = @() }
     $go = { param($items, $why) @{ Go = @($items | ForEach-Object { $_.Branch }); WaitFor = @(); WaitMinutes = 0; Why = $why } }
+    if (-not $q.Count -and $anyQueued -and $first) {   # all that's queued is locked into later releases, so the next one comes first
+        return @{ Go = @(); WaitFor = @($first.Branch); WaitMinutes = [Math]::Max(0.5, [double]$first.Remaining); Pinned = $true
+                  Why = "what's queued is in a later release, and $($first.Branch) goes first" }
+    }
     if (-not $q.Count) { return (& $go @() 'nothing queued') }
 
     $asap = @($q | Where-Object { $_.Urgency -eq 'asap' -and -not $_.Solo })
-    if ($asap.Count) { return (& $go $asap 'marked as soon as possible, so nothing else goes with it') }
+    if ($asap.Count) { $d = & $go $asap 'marked as soon as possible, so nothing else goes with it'; $d.Jump = $true; return $d }
     # A batch that failed is retried one branch at a time, to find the one at fault.
     $solo = @($q | Where-Object { $_.Solo } | Sort-Object { $_.Urgency -ne 'asap' } -Stable)
-    if ($solo.Count) { return (& $go @($solo[0]) 'its batch failed, so each branch is tested alone') }
+    if ($solo.Count) { $d = & $go @($solo[0]) 'its batch failed, so each branch is tested alone'; $d.Jump = $true; return $d }
     if ($ReleaseNow) { return (& $go $q 'you asked to release now') }
 
     $rel = @($q | Where-Object { $_.Release })
     if (-not $rel.Count) { return (& $go $q "doesn't reach the app, so there's no release to share") }
+
+    # Locked work comes before the trade below: this release waits for it, however long it takes. Docs still go ahead.
+    if ($need.Count) {
+        $quick = @($q | Where-Object { -not $_.Release })
+        if ($quick.Count) { return (& $go $quick "doesn't reach the app, so it needn't wait for the next release") }
+        $names = @($need | ForEach-Object { $_.Branch })
+        return @{ Go = @(); WaitFor = $names; WaitMinutes = [Math]::Max(0.5, [double]$need[-1].Remaining); Pinned = $true
+                  Why = "you put $($names -join ', ') in this release" }
+    }
 
     $weight = @{ 'asap' = 3.0; 'normal' = 1.0; 'can-wait' = 0.25 }
     $cap = @{ 'normal' = 1.5 * $Cycle; 'can-wait' = 12 * $Cycle }   # longest any queued branch is ever held, over all its holds
@@ -163,16 +211,18 @@ function Get-ReleaseDecision($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNo
 # The releases to expect, by replaying Get-ReleaseDecision forward: registered work arrives when it's due, and each release
 # takes one cycle plus $Extra for each branch after the first. $Running is $null, or @{ Branches; Release; Elapsed;
 # RunMinutes (optional, from Get-RunLength) } for the integration under way.
-# Returns @{ Branches; Start; Ready } for each release, in order: when its tests start and when it's out, from now.
-function Get-ReleaseForecast($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNow = $false, $Running = $null, [double]$Extra = 0, [double]$SaveFactor = 2.0, [double]$Settle = 0, [bool]$NoHold = $false) {
+# Returns @{ Branches; Start; Ready; Slot; Held } for each release, in order: when its tests start and when it's out, from
+# now; its place in line for a lock ($null when nothing can be put in it: it's running, or goes ahead of the line); and the
+# locked branches it is held for.
+function Get-ReleaseForecast($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNow = $false, $Running = $null, [double]$Extra = 0, [double]$SaveFactor = 2.0, [double]$Settle = 0, [bool]$NoHold = $false, $Pins = $null) {
     $quick = 2.0   # a run that cuts no release
     $q = @($Queue | Where-Object { $_ } | ForEach-Object { $_.Clone() })
     $in = @($Incoming | Where-Object { $_ } | Sort-Object { $_.Remaining })
-    $now = 0.0
+    $now = 0.0; $place = 0; $held = @(); $p = @{}; if ($Pins) { foreach ($k in $Pins.Keys) { $p[$k] = [int]$Pins[$k] } }
     if ($Running) {
         $length = if (-not $Running.Release) { $quick } elseif ($Running.RunMinutes) { $Running.RunMinutes } else { $Cycle }
         $now = [Math]::Max($(if ($Running.RunMinutes) { 0.1 } else { 1.0 }), $length - $Running.Elapsed)
-        if ($Running.Release) { @{ Branches = @($Running.Branches); Start = -$Running.Elapsed; Ready = $now } }
+        if ($Running.Release) { @{ Branches = @($Running.Branches); Start = -$Running.Elapsed; Ready = $now; Slot = $null; Held = @() } }
     }
     $start = 0.0   # when the Waited values in $q were true
     for ($step = 0; $step -lt 40 -and ($q.Count -or $in.Count); $step++) {
@@ -183,11 +233,20 @@ function Get-ReleaseForecast($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNo
         $in = @($in | Where-Object { $_.Remaining -gt $now + 0.01 })
         if (-not $q.Count) { $now = $in[0].Remaining; continue }
         $later = @($in | ForEach-Object { @{ Branch = $_.Branch; Urgency = $_.Urgency; Remaining = $_.Remaining - $now } })
-        $d = Get-ReleaseDecision $q $later $Cycle $ReleaseNow $SaveFactor $Settle $NoHold
-        if (-not $d.Go.Count) { $now += $d.WaitMinutes; continue }
+        $was = $p; $p = Resolve-Pins $p $q $later
+        foreach ($k in @($p.Keys)) { if ($was[$k] -gt $p[$k]) { $place += $was[$k] - $p[$k]; break } }   # moved up: so did the places
+        $d = Get-ReleaseDecision $q $later $Cycle $ReleaseNow $SaveFactor $Settle $NoHold $p
+        if (-not $d.Go.Count) {
+            if ($d.Pinned) { $held = @($held + $d.WaitFor | Select-Object -Unique) }
+            $now += $d.WaitMinutes; continue
+        }
         $release = [bool]($q | Where-Object { $d.Go -contains $_.Branch -and $_.Release })
         $began = $now; $now += $(if ($release) { $Cycle + $Extra * (@($d.Go).Count - 1) } else { $quick })
-        if ($release) { @{ Branches = $d.Go; Start = $began; Ready = $now } }
+        if ($release) {
+            @{ Branches = $d.Go; Start = $began; Ready = $now; Slot = $(if (-not $d.Jump) { $place }); Held = @($held | Where-Object { $d.Go -contains $_ }) }
+            if (-not $d.Jump -and -not @($p.Keys | Where-Object { $d.Go -notcontains $_ -and $p[$_] -eq 0 }).Count) { $place++ }
+            $p = Step-Pins $p $d.Go ([bool]$d.Jump); $held = @()
+        } else { foreach ($b in $d.Go) { $p.Remove($b) } }
         $q = @($q | Where-Object { $d.Go -notcontains $_.Branch }); $ReleaseNow = $false
         if ($release) { $NoHold = $false }   # a new queue starts afresh; a docs run is no release
     }

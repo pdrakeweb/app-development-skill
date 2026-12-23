@@ -76,6 +76,45 @@ function FN($q, $in) { (@(Get-ReleaseForecast $q $in 10 $false $null 0 2 6 $true
 Check 'no hold: forecast goes without the work' (FN @((Q a 'normal' 6)) @((W x 5))) 'a@10 x@21'
 Check 'no hold: a docs run does not clear it' (FN @((Q a 'normal' 1), (Q d 'normal' 1 $false)) @((W x 9))) 'a@15 x@25'
 
+# Release locks: a branch the owner put in a particular release on the board.
+function P($q, $in, $pins, $now = $false, $noHold = $false) { Show (Get-ReleaseDecision $q $in 10 $now 2 0 $noHold $pins) }
+function FP($q, $in, $pins, $run = $null) { (@(Get-ReleaseForecast $q $in 10 $false $run 0 2 0 $false $pins) | ForEach-Object { "$($_.Slot):$(@($_.Branches | Sort-Object) -join '+')@$([Math]::Round($_.Ready))" }) -join ' ' }
+function M($h) { (@($h.Keys | Sort-Object) | ForEach-Object { "$_=$($h[$_])" }) -join ' ' }
+Check 'lock: no locks changes nothing' (P @((Q a)) @((W x 25)) @{}) 'go a'
+Check 'lock: held for work far off' (P @((Q a)) @((W x 90)) @{ x = 0 }) 'wait x'
+Check 'lock: held past the cap' (P @((Q a 'normal' 300)) @((W x 90)) @{ x = 0 }) 'wait x'
+Check 'lock: held even after a missed hold' (P @((Q a)) @((W x 90)) @{ x = 0 } $false $true) 'wait x'
+Check 'lock: waits for all of them' (P @((Q a)) @((W x 5), (W y 90)) @{ x = 0; y = 0 }) 'wait x,y'
+Check 'lock: goes once it is queued' (P @((Q a), (Q x)) @() @{ x = 0 }) 'go a,x'
+Check 'lock: says it is held for a lock' (Get-ReleaseDecision @((Q a)) @((W x 90)) 10 $false 2 0 $false @{ x = 0 }).Pinned $true
+Check 'lock: an ordinary hold is not one' ([string](Get-ReleaseDecision @((Q a)) @((W x 5)) 10 $false 2 0 $false @{}).Pinned) ''
+Check 'lock: a branch in a later release stays out' (P @((Q a), (Q b)) @() @{ b = 1 }) 'go a'
+Check 'lock: work in a later release holds nothing' (P @((Q a)) @((W x 5)) @{ x = 1 }) 'go a'
+Check 'lock: all queued is for later, so the next one comes first' (P @((Q b)) @((W x 25)) @{ b = 1 }) 'wait x'
+Check 'lock: asap goes ahead of a held release' (P @((Q a), (Q u 'asap')) @((W x 90)) @{ x = 0 }) 'go u'
+Check 'lock: asap put in a later release waits its turn' (P @((Q a), (Q u 'asap')) @() @{ u = 1 }) 'go a'
+Check 'lock: a retry goes ahead of a held release' (P @((Q a), (Q r 'normal' 0 $true $true)) @((W x 90)) @{ x = 0 }) 'go r'
+Check 'lock: a retry says it went ahead' (Get-ReleaseDecision @((Q r 'normal' 0 $true $true)) @() 10).Jump $true
+Check 'lock: docs go ahead of a held release' (P @((Q a), (Q d 'normal' 0 $false)) @((W x 90)) @{ x = 0 }) 'go d'
+Check 'lock: release now does not wait' (P @((Q a)) @((W x 90)) @{ x = 0 } $true) 'go a'
+Check 'lock: release now leaves later ones out' (P @((Q a), (Q b)) @() @{ b = 1 } $true) 'go a'
+Check 'lock: the settle time still applies once it is queued' (Show (Get-ReleaseDecision @((Q a 'normal' 9), (Q x 'normal' 1)) @() 10 $false 2 6 $false @{ x = 0 })) 'wait a,x'
+Check 'resolve: gone work loses its lock' (M (Resolve-Pins @{ x = 0; z = 1 } @((Q a)) @((W x 5)))) 'x=0'
+Check 'resolve: an empty next release moves the rest up' (M (Resolve-Pins @{ b = 1; c = 3 } @((Q b)) @((W c 5)))) 'b=0 c=2'
+Check 'resolve: unlocked work keeps its place first' (M (Resolve-Pins @{ b = 1 } @((Q b)) @((W x 5)))) 'b=1'
+Check 'resolve: no locks' (M (Resolve-Pins $null @((Q a)) @())) ''
+Check 'step: later ones move up' (M (Step-Pins @{ a = 0; b = 1; c = 2 } @('a', 'q'))) 'b=0 c=1'
+Check 'step: asap moves nothing' (M (Step-Pins @{ b = 1 } @('u') $true)) 'b=1'
+Check 'step: release now, with one still missing, moves nothing' (M (Step-Pins @{ x = 0; b = 1 } @('a'))) 'b=1 x=0'
+Check 'forecast: the release is held for the lock' (FP @((Q a)) @((W x 40)) @{ x = 0 }) '0:a+x@50'
+Check 'forecast: says what it is held for' ((@(Get-ReleaseForecast @((Q a)) @((W x 40)) 10 $false $null 0 2 0 $false @{ x = 0 })[0].Held) -join ',') 'x'
+Check 'forecast: a queued branch moved to the second release' (FP @((Q a), (Q b)) @() @{ b = 1 }) '0:a@10 1:b@20'
+Check 'forecast: work due now, put in the second release' (FP @((Q a)) @((W x 2)) @{ x = 1 }) '0:a@10 1:x@20'
+Check 'forecast: a third release' (FP @((Q a), (Q b), (Q c)) @() @{ b = 1; c = 2 }) '0:a@10 1:b@20 2:c@30'
+Check 'forecast: places count from after the run' (FP @((Q b)) @() @{ b = 0 } @{ Branches = @('t'); Release = $true; Elapsed = 4 }) ':t@6 0:b@16'
+Check 'forecast: asap has no place, and moves none' (FP @((Q u 'asap'), (Q a)) @((W x 40)) @{ x = 0 }) ':u@10 0:a+x@50'
+Check 'forecast: locks given are left as they were' (& { $h = @{ b = 1 }; $null = FP @((Q a), (Q b)) @() $h; M $h }) 'b=1'
+
 Check 'why: held long enough' (Get-ReleaseDecision @((Q a 'normal' 38)) @((W x 5)) 10).Why 'a queued branch has been held long enough'
 Check 'why: too far off' (Get-ReleaseDecision @((Q a)) @((W x 78)) 10).Why 'the next work is too far off to be worth the delay'
 
