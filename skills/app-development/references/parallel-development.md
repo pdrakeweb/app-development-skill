@@ -635,6 +635,8 @@ coordinator headless: `claude -p "/integrate <branch>@<sha> ..."`.
   `git ls-remote` then, so nothing touches refs the integration is using. **Why:** when the watcher
   blocked on a 17-minute run, five branches that finished during it were all recorded as arriving in
   the second it ended, so their measured times came out too long.
+- **Every headless `claude -p` the watcher starts runs in a job of its own, with a timeout.** A timeout
+  counts as a failure.
 - **Start a fixer when nobody owns a failure.** If a branch was reverted or rejected and no live
   session is in the worktree that queued it, start a detached, windowless headless Feature Worker
   there, at most twice per branch. Its prompt: read the report, fix, test and requeue; if it can't
@@ -916,7 +918,14 @@ the owner had no way to open it from there.
   **Why:** a 6 MB build artifact would otherwise have to pass through the model.
 - **Check the artifact's declared version first** (the platform skill says how), and the uploaded size
   after. A mislabelled build can't be diagnosed later (`releasing.md` §1).
-- The watcher does this, not the coordinator, because of sign-ins (§9). Retry a failed upload hourly.
+- The watcher does this, not the coordinator, because of sign-ins (§9). Retry a failed upload hourly,
+  **except one over the upload tool's size limit** (one connector's is about 7.5 MB): log it once and
+  tell the owner. No retry can succeed.
+- **If the watcher uploads through the storage API instead, ask for the narrowest scope** (for Google
+  Drive, `drive.file`: only the files the app itself created or opened), and say what the scope allows
+  before asking the owner to sign in. Keep the connector as the fallback when the API isn't connected.
+  **Why:** the owner refused a full-Drive scope for an unattended script: "a runaway script could destroy
+  my google drive contents".
 - **Keep only the latest release and its files at the top of the folder.** Everything older, with its
   notes and reports, goes in an "Older releases" subfolder. **Why:** whoever installs from a phone
   should see one build, the right one. Do this whenever Drive is how builds reach the phones.
@@ -967,6 +976,8 @@ timeframe it should evaluate if it can make its own decision ... If so it should
 - **Give each headless job the sign-in it needs.** Integrations, fixers and messages use the token; an
   upload through a connector uses the normal sign-in, with only that connector's tools allowed.
   **Why:** the coordinator runs on the token, so it can build a release but not upload it.
+- **The prompt for a headless run names the exact tool call to make,** and says no other check is
+  available. **Why:** a run once refused to act because of a tool it wasn't allowed.
 - **Fail loudly.** A failed upload logs the likely cause and the command that fixes it.
 - **Store the token encrypted for this user only** (DPAPI on Windows). Set it in the environment for
   the watcher's own runs and remove it afterwards. Interactive sessions and Remote Control keep the
