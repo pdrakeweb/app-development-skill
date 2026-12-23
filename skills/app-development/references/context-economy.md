@@ -166,10 +166,48 @@ full output to a log file, a one-line verdict on success, only the error lines o
 PowerShell, **pass the command through `$args`, not a `param` block**, or the wrapper takes the
 command's own flags (`python -I`, say) as its own parameters.
 
+### A build that looks busy but has hung
+
+**A finished build can look as if it is still running.** The case reproduced: a wrapper script sends
+the build to a log file while its own output is a pipe, and the run has to start the build tool's
+background daemon. The daemon gets hold of the wrapper's pipe and outlives the run, so whatever reads that
+pipe waits for a daemon that doesn't exit. A run that reuses a daemon finishes normally, so it happens only
+sometimes and looks like a slow build. **Why:** a test run piped into `tail` had finished, but its task
+showed as running for over 20 minutes, until the owner asked. The same fault held the release watcher for
+about 29 minutes that evening. Seen with a PowerShell wrapper around Gradle on Windows; a plain pipe from
+another shell, and a Node wrapper, didn't hang in the same tests. The platform skill has the detail and
+the fix.
+
+- **The signs:** no verdict at about twice the usual time. The shell is alive but its build process is
+  gone, and the build's own log says it finished. The daemon started a second or so after the task.
+- **How to avoid it:**
+  1. **Run builds and tests alone:** not piped into `tail`, `head` or `grep`, and not chained after edits.
+     To trim, write to a file, then read the file in a separate step. A cheap precaution, and a pipe
+     hides the build's exit code anyway.
+  2. **Use the wrappers above,** so nobody needs a pipe. A wrapper that keeps the full log in a file must
+     not let the processes it starts inherit its own output handles (the platform skill says how).
+  3. **Give unattended callers a time limit** (a watcher, a coordinator): output to a file, wait for that
+     process only, never for its descendants, and on timeout stop it and return a code of its own (124).
+  4. **One run at a time per checkout.** Settle a silent one before starting another.
+  5. **Stop only the daemons you started.** The build tool's own stop command can stop every session's.
+  6. **Check your background tasks before telling anyone "nothing is running."** An agent said it while
+     its hung task was still listed.
+- **Asking for a build watcher** (a suggestion, not yet built or tested in the reference implementation):
+  - **The agent already has most of one:** run the build as its own background task, which reports when
+    it exits, and add a check with a time limit, since a hung task never exits.
+  - **A line the owner can paste:** "Run the build in the background on its own. Tell me when it passes
+    or fails. If there's no verdict after twice its usual time, check whether the build process is still
+    alive and its log still growing, tell me which, and stop it only if you started it."
+  - **A project with a coordinator** puts it in its watcher (`parallel-development.md` §6): a time limit
+    per step, the log's last write time as the sign of life, and one notice when a step goes over, not
+    one every poll.
+
 Rules that go in the generated `CLAUDE.md` (the platform skill's bootstrapping reference holds the
 block):
 
 - Run tests through the test wrapper. Never run the raw test task and read its output.
+- Run builds and tests on their own, never piped into `tail`, `head` or `grep`: a pipe hides the exit code,
+  and through a wrapper it can hang on the build tool's daemon (above).
 
 - Fix from the printed failure. For more, grep the saved log with a narrow pattern, or read it
   with an offset and limit. Do not re-run a build to "see more".
