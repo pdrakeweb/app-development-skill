@@ -1385,6 +1385,10 @@ Every one of these happened while building the reference implementation.
 - Run the watcher at low priority; the build tooling, the test device and Claude inherit it.
 - Keep the CI test device headless and on its own port. Shut it down after each run. The platform skill's emulator scripts do this; pass
   `-OwnerPid` from a script outside Claude Code.
+- **Every project's builds run at low priority too,** set once for the whole machine, not per project. They still use every
+  core, so a build alone is as fast. **Why:** a test device kept to a few cores can't move away from a build that takes them
+  all, and the project doing the building is often another one. The platform skill has the setting; without one, start the
+  build from a low-priority process, which its children inherit on Windows (`nice` on macOS and Linux).
 - Delay login tasks a minute, so the desktop and streaming settle first.
 - **Experiments must not compete with the pipeline.** While CPU tests ran on the pipeline test
   device's cores, one release's device took almost 6 minutes to get going instead of about 1, and the
@@ -1394,3 +1398,7 @@ Every one of these happened while building the reference implementation.
   found system apps not responding and the app never launched. The retry passed. That is one case, and the
   CPU wasn't measured. Stop a finished worker's devices before a retry, and treat a starved device as
   infrastructure (exit 2), not a failed change.
+- **So can another project.** Two projects that follow the same machine's rules keep their devices to the same cores, and
+  neither knows of the other. Before a report says nothing else was running, look at the whole machine: its other projects'
+  builds and devices, at the time of the failure, not the pipeline's own. One coordinator's report said the machine was
+  otherwise idle, while another project's devices and then its full build ran through both failures.
