@@ -525,7 +525,7 @@ device tests are the slow part.
 - **The report says which suites ran and why,** and when the super-suite last passed.
 - **Stop when nothing progresses, not when a clock runs out.** Watch for a new step, log line or
   screen, and give up when none has come for a while. **Why:** a total time limit fails a slow run that
-  was still working.
+  was still working. How each wait inside the test does the same: `testing-and-bugs.md` §3a.
 - **A failure while the machine was starved means run again, not revert.** Record the CPU load and which
   processes had it with each run, so that can be told afterwards. It is exit code 2.
 - **A check that always passes on its second try is a defect to look into,** in the app or the test.
@@ -1385,10 +1385,9 @@ Every one of these happened while building the reference implementation.
 - Run the watcher at low priority; the build tooling, the test device and Claude inherit it.
 - Keep the CI test device headless and on its own port. Shut it down after each run. The platform skill's emulator scripts do this; pass
   `-OwnerPid` from a script outside Claude Code.
-- **Every project's builds run at low priority too,** set once for the whole machine, not per project. They still use every
-  core, so a build alone is as fast. **Why:** a test device kept to a few cores can't move away from a build that takes them
-  all, and the project doing the building is often another one. The platform skill has the setting; without one, start the
-  build from a low-priority process, which its children inherit on Windows (`nice` on macOS and Linux).
+- **Set the builds' low priority once for the whole machine,** not per project. A build alone is as fast. **Why:** the
+  project doing the building is often another one, and a test device kept to a few cores can't move away from it. The
+  platform skill has the setting.
 - Delay login tasks a minute, so the desktop and streaming settle first.
 - **Experiments must not compete with the pipeline.** While CPU tests ran on the pipeline test
   device's cores, one release's device took almost 6 minutes to get going instead of about 1, and the
