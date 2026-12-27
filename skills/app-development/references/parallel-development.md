@@ -141,7 +141,7 @@ These go in `CLAUDE.md`, in the role section. Workers read them from committed `
   - each worker gets headless emulators on a port range reserved for workers, apart from the
     coordinator's, with fresh device images on every start;
   - they run at low priority, and count towards the devices the machine has room for, with everyone
-    else's (§13, "A shared or streamed workstation"). No room means wait for one to stop;
+    else's (§13, "A shared or streamed workstation"). With no room, one device still starts, slowly;
   - each emulator has an owner record, so `stop` ends only that worktree's own;
   - every command names its emulator by serial, and the worker stops them before queueing;
   - never the coordinator's emulators, the full journey or release builds.
@@ -1371,8 +1371,13 @@ Every one of these happened while building the reference implementation.
 - **Size the test devices' cores from need and supply, each time one starts.** Need: the devices this job
   runs plus those already running, any project's, times what each really uses. Supply: the machine's
   logical CPUs, less the lowest-numbered ones, which always stay with people's apps.
-- **Need more than supply? Start fewer and run the jobs in turn,** or say that it doesn't fit. Never
-  squeeze more in quietly, and never move or stop another project's device to make room.
+- **Need more than supply?** Never squeeze more in quietly, and never move or stop another project's
+  device to make room.
+  - **A job of one device always starts.** It shares the devices' cores, and says it will be slow and why.
+  - **A job of two is refused by default,** with the alternative: one after the other. An explicit switch,
+    for a test that needs both at once, starts them anyway and borrows only the missing cores from
+    people's share, still at low priority. Once the first has started, the second isn't refused.
+  - **Three or more:** start fewer, and run the rest in turn.
 - **Two devices at once only when the test is about two devices talking to each other.** Two OS versions
   can be tested one after the other.
 - **More hardware comes last.** First measure who uses the CPU: leftover devices and equal priorities
