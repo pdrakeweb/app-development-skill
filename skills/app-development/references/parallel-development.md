@@ -77,6 +77,7 @@ than they can keep track of.
 | Release locks (§7) and the board's write request (§10) | Planner tests; the real server, planner and page run together on made-up work; real mouse drags in a browser; refused requests (no origin, wrong origin, wrong key, wrong content type, unknown branch); one lock and unlock on the live board. **No release has been held by a lock yet** |
 | Building the release once, and smoke-testing that build (§5) | Eight real releases, all passed (times in §7). **A failed release build hasn't happened yet** |
 | The scripted full journey on minor and major releases (§4) | Five real runs of 18 to 21 minutes on two emulated phones. Three passed; two failed at the same upgrade step, on a screen the batch had added. **Its plan rule and its fake-device tests (§5) came from an audit that found weak checks by reading, not from a failing run** |
+| Three layers of release tests, and the guard on the level (§4) | **Not proven.** The first project is still building it |
 | Dispatching work from the coordinator (§3a) | Tests of the sizing rules (13 cases), and one real dispatch: an ordinary feature change sized to the middle tier, sent to an idle session that had last worked on the same screens rather than a new one. **One run; the model-and-effort fit couldn't be checked from the tools** |
 | Splitting a failed batch, `asap`, `release-now` | Tests and a rehearsal with a stand-in for Claude (§12). Splits happened in production, one branch at a time, which is why retries now go in halves (§4 step 5). **Halving itself is not yet proven in production** |
 | A pre-release lane (§4) | Its static guard test; tests of the merge on a throwaway repository (up to date, merged, conflict aborted cleanly) and of the lane with fakes; two pre-releases built by hand with the same checks; **one built, checked and uploaded through the lane,** reported back to its worker. **Not yet confirmed:** installing one over the release, the next release installing over it, and the merge-first step (§4) in a real run |
@@ -139,8 +140,8 @@ These go in `CLAUDE.md`, in the role section. Workers read them from committed `
   something the owner asked for. Through a script, never by hand:
   - each worker gets headless emulators on a port range reserved for workers, apart from the
     coordinator's, with fresh device images on every start;
-  - they run on the cores the journey uses, at low priority, and a cap across all workers keeps the
-    machine usable (six, in the reference implementation);
+  - they run at low priority, and count towards the devices the machine has room for, with everyone
+    else's (§13, "A shared or streamed workstation"). No room means wait for one to stop;
   - each emulator has an owner record, so `stop` ends only that worktree's own;
   - every command names its emulator by serial, and the worker stops them before queueing;
   - never the coordinator's emulators, the full journey or release builds.
@@ -401,7 +402,8 @@ batch be undone without a trace. (A branch that fails alone is the exception: st
      branches there are, also with a script: the version, and any build number derived from it
      (`releasing.md` §1). Commit by explicit path. **Don't push that commit yet.**
    - **Run the suite over the whole range.** It builds the real release and tests that build. On a minor
-     or major release, the full journey follows (below). The exit code decides the path.
+     or major release, the device tests follow ("Release tests come in three layers", below). The exit
+     code decides the path.
 5. **Several branches failed together:** don't guess which is at fault. `git reset --keep` to the
    commit before the batch, which drops the bump too. Leave every ref queued, and give each the outcome
    `split`. **The watcher retries them in halves, not one at a time:**
@@ -484,14 +486,14 @@ diff of the whole batch, and prints the level and its reasons for the report.
 | Level | Version | When any one of these is true |
 |---|---|---|
 | **Major** | `X.0.0` | Installs on the old and new versions can no longer work together: the version constant of a sync, pairing, file or encryption format changed. Or the owner says so |
-| **Minor** | `X.Y.0` | A new database schema version. A new version of the bundled content. Non-test code in sync or encryption changed. The app declares a new permission or entry point. Two or more new screens. A large change. Ten point releases since the last minor. Or the owner says so |
+| **Minor** | `X.Y.0` | A new database schema version. A new version of the bundled content. Non-test code in sync or encryption changed. The app declares a new permission or entry point. Two or more new screens. A large change. Any change that calls for a feature suite or the super-suite (below). Ten point releases since the last minor. Or the owner says so |
 | **Point** | `X.Y.Z` | Everything else |
 
 - **The owner's word wins, except that nothing lowers a major.** The worker records it, next to the
   urgency: `work.ps1 level -Level minor` (§7).
-  - **"Point" lowers only a minor that came from size, new screens or count.** **Why:** a change to a
-    schema, bundled content, sync, encryption or permissions can lose data or break pairing, so it needs
-    the full journey whatever it is called.
+  - **"Point" lowers only a minor that came from size, new screens or count, and only if no suite is
+    called for.** **Why:** a point release skips the device tests, and a change to a schema, bundled
+    content, sync, encryption or permissions can lose data or break pairing.
   - **In a batch, one branch marked minor or major raises the whole release.** "Point" lowers it only if
     every branch is marked.
 - **The patch number is the count of point releases,** because a minor resets it to 0. Nothing else has
@@ -504,25 +506,46 @@ diff of the whole batch, and prints the level and its reasons for the report.
 - **A batch is judged as one change.** Holding work for longer (§7) makes bigger batches, and so more
   minors.
 
-### Minor and major releases run the full journey
+### Release tests come in three layers
 
-A scripted journey through every function, on as many devices as the app needs, and an install over the
-previous release with data in place. Point releases skip it. **Why:** it is too slow for every release,
-and these are the changes it exists to check.
+| Layer | What | When |
+|---|---|---|
+| **Core test** | Short and broad: install over the previous release with data in place, then one pass through each main function | Every minor and major release |
+| **Feature suites** | One area in depth: sync, backup, the purchase flow | A minor release whose changes might affect that area |
+| **Super-suite** | Every test there is, the full journey included. Paid runs stay out unless the owner approves them | A major release, the owner asks, or the change calls for it: supported OS versions, build tools, shrinking, permissions and entry points, database schema, encryption or signing |
+
+**A point release runs the unit tests and the smoke test only.** **Why:** most releases are small, and
+device tests are the slow part.
+
+- **One list maps paths to suites** (§5), and the level script reads the same one. An entry may say "no
+  suite"; that is what lets a change be a point. **An unmapped path runs the super-suite, and the report
+  says so.**
+- **Guard: a change that calls for a suite or the super-suite can't be released as a point.** Test that
+  the level and the suites agree, with one case for each entry in the list.
+- **The report says which suites ran and why,** and when the super-suite last passed.
+- **Stop when nothing progresses, not when a clock runs out.** Watch for a new step, log line or
+  screen, and give up when none has come for a while. **Why:** a total time limit fails a slow run that
+  was still working.
+- **A failure while the machine was starved means run again, not revert.** Record the CPU load and which
+  processes had it with each run, so that can be told afterwards. It is exit code 2.
+- **A check that always passes on its second try is a defect to look into,** in the app or the test.
+  Report every retry; a pass that needed one isn't a clean pass.
+
+For every device test:
 
 - **Run it after the suite passes, on the same release build,** from one fixed path. A release build has
   no debug-only launch parameters (`testing-and-bugs.md` §3a), so the script has to press the real controls.
 - **Use the suite's exit codes:** 0 passed, 1 the app failed, 2 infrastructure. **Return 1 only when the
-  app is at fault.** A journey that calls its own timeout an app failure gets a good feature reverted.
+  app is at fault.** A test that calls its own timeout an app failure gets a good feature reverted.
 - **Test the harness without devices, and run those tests in the suite** (§5). Every check in it needs
   a guard that fails when it couldn't see what it is about (`testing-and-bugs.md` §3a). **Why:** a
   change to the harness gets no other run before the release it is meant to check.
-- **Until the script exists, release anyway,** and have the report's first line say the journey is owed by
-  hand.
+- **Until a layer exists, release anyway,** and have the report's first line say it is owed by hand.
 
 **The report says what a person still owes.** Before a point release goes to anyone's phone, someone
 runs the multi-device journey, if the app has one, and installs the release over the previous one with
-data in place. On a minor or major release the scripted journey covers both. **Installing on the real
+data in place. On a minor or major release the core test covers the upgrade, and the sync suite or the
+super-suite the journey; whatever didn't run is still owed. **Installing on the real
 phones is the last check, not a step before it** (`lifecycle.md` Phase 6).
 
 ### A pre-release lane
@@ -583,7 +606,7 @@ takes under a minute, and a release about ten.
 - **A change to the end-to-end harness runs the harness's own tests in the suite,** not only on the
   worker's machine. Its rule covers the harness's folder and anything the harness imports (a shared
   fixture, say), and runs the harness's no-device unit tests, plus any app test that reads from it
-  (one that checks the harness's button labels, for instance). **Why:** the full journey runs only on
+  (one that checks the harness's button labels, for instance). **Why:** the device tests run only on
   minor and major releases (§4). A mistake in the harness otherwise first shows there, where it
   either blocks the release or sends a good feature back.
 - Write down what ran and why (`PLAN.txt`), and whether the change reaches the app (`RELEASE.txt`).
@@ -1340,9 +1363,22 @@ Every one of these happened while building the reference implementation.
 
 ### A shared or streamed workstation
 
+- **Priorities, lowest first: builds, then test devices, then people's apps.** A build may use every
+  core, but gives way. **Why:** a device test waits on a clock and a build doesn't. With a
+  full build at the same priority, a game, and two projects' devices on the same few cores, a release
+  test was starved and failed. Read the priority back from the
+  processes that do the work: a build daemon may not have the one you asked for.
+- **Size the test devices' cores from need and supply, each time one starts.** Need: the devices this job
+  runs plus those already running, any project's, times what each really uses. Supply: the machine's
+  logical CPUs, less the lowest-numbered ones, which always stay with people's apps.
+- **Need more than supply? Start fewer and run the jobs in turn,** or say that it doesn't fit. Never
+  squeeze more in quietly, and never move or stop another project's device to make room.
+- **Two devices at once only when the test is about two devices talking to each other.** Two OS versions
+  can be tested one after the other.
+- **More hardware comes last.** First measure who uses the CPU: leftover devices and equal priorities
+  look like too few cores. If people also use the machine, a separate build machine beats more cores.
 - Run the watcher at low priority; the build tooling, the test device and Claude inherit it.
-- Keep the CI test device headless, on its own port, and off the cores reserved for people and
-  streams. Shut it down after each run. The platform skill's emulator scripts do this; pass
+- Keep the CI test device headless and on its own port. Shut it down after each run. The platform skill's emulator scripts do this; pass
   `-OwnerPid` from a script outside Claude Code.
 - Delay login tasks a minute, so the desktop and streaming settle first.
 - **Experiments must not compete with the pipeline.** While CPU tests ran on the pipeline test

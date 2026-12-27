@@ -395,7 +395,7 @@ ML-KEM injected, and test them as plain unit tests:
 
 **Discovery needs devices.** A scripted journey on two emulators (pairing by typed code, local sync
 throughout, a damaged sync file refused, a folder with the local network off, an upgrade with mixed versions)
-runs on every minor and major release. **A radio link passing between emulators proves little:** keep a
+is the sync suite of a release (`parallel-development.md` §4). **A radio link passing between emulators proves little:** keep a
 written checklist for two real devices (no shared network, a third party's group ignored, permissions
 refused, the release build).
 
