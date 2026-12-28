@@ -34,6 +34,23 @@ broke that way once.
 | `scripts/release-plan.ps1` | PowerShell 7 functions for a release queue: run-time estimates, go or hold, which release each branch lands in |
 | `scripts/phone-status.ps1` | PowerShell 7 functions that send a states-only summary of the board to a secret gist, for a home-screen widget |
 
+### The dispatch command
+
+```
+/app-development:dispatch <what you want, in your own words>
+```
+
+Hands a piece of work to its own Claude Code session, with the model and effort sized to the request, and
+reports where it went. A question is answered on the spot instead. Something you want to talk over gets a
+session that talks first. It needs no setup and no release pipeline; it uses what the project has.
+
+- **The name in front is the plugin's.** Installed through another plugin that bundles these skills, it
+  carries that plugin's name. A project's own `/dispatch` keeps working beside it.
+- **Starting sessions needs the Claude desktop app.** Elsewhere it writes the brief for you to start.
+- **The sizing script** (`skills/dispatch/scripts/dispatch-plan.ps1`) runs on Windows PowerShell 5.1 and on
+  `pwsh`. On a Mac or Linux without PowerShell, Claude sizes by a table instead.
+- **It isn't in the claude.ai zip,** which holds the `app-development` skill only.
+
 ## The process it runs
 
 ```
@@ -94,8 +111,8 @@ bash tools/validate-repo.sh
 ```
 
 Checks `SKILL.md` frontmatter against Anthropic's naming and description rules, version drift between
-`SKILL.md` and `plugin.json`, JSON validity of the manifests, that the release-queue functions pass their
-tests, and docs integrity: every referenced file exists, every `§N` cross-reference resolves, code
+`SKILL.md` and `plugin.json`, JSON validity of the manifests, that the release-queue and dispatch
+functions pass their tests, and docs integrity: every referenced file exists, every `§N` cross-reference resolves, code
 fences balance, and every script the docs promise ships. CI runs the same script.
 
 ## Where this came from

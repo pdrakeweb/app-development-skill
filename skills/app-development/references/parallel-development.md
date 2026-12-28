@@ -219,143 +219,72 @@ win. Workers follow the `CLAUDE.md` and scripts of the `main` they branched from
 
 The owner can hand a feature request to the coordinator instead of opening a worker themselves. The
 coordinator still builds nothing: it **sizes the request and starts one worker session for it**, so a
-small change stays cheap and a risky one gets care. Make it a slash command with a small script behind it.
+small change stays cheap and a risky one gets care.
 
-1. **Size it with rules in a script,** not a judgement each time: the owner's words in; a tier (light,
-   standard, deep), a model, an effort, a compact window and the reasons out. Keep the rules in one file with tests. The
-   coordinator may overrule the script, and says so in one line.
-   - **Name the tiers' models in one place in the script,** by full model ID (cheapest, middle,
-     strongest), so a newer model is a one-line change and its test. Which models is the owner's choice.
-   - **Protected areas raise the model:** anything an invariant covers, the data format and upgrades,
-     sync and encryption, the AI prompt. Never run those below the middle tier.
-   - **Width alone raises the effort, not the model.** A big layout job is long, not subtle. Next to a
-     protected area it is both.
-   - **A look-only change to a protected area stays in the middle tier.** How a protected screen looks
-     is not what it protects, but the worker is still working next to it.
-   - **Well-scoped, mechanical changes are the light tier: the cheapest model, at low effort** (medium
-     for a long request). Exact wording given, layout values, renames. Only when the request names
-     nothing protected: anything touching an invariant, stored data, sync, security, signing or the
-     AI's instructions is never light, so a label next to a protected area stays in the middle tier.
-     **Why:** the owner saw simple, well-scoped fixes going to the middle model "because the app has
-     invariants" and asked for the cheaper one.
-   - **Count wording the owner spells out as small:** "X should read Y", "should say", "say Y
-     instead", "to read", and string, caption, title and heading, alongside typo, wording, rename,
-     label and layout. Test the rules with those phrasings: "the button should read Done" is light;
-     "the unlock button should read Open" is not.
-   - **The brief is the safety net on light work:** it names the files and the exact words. A light
-     worker that finds more than that to change says so and stops, rather than guessing.
-   - **Pick the worker's auto-compact window with its model and effort.** A compaction loses the
-     worker's place, but every call pays for the whole context (a week-old session was measured at
-     250k tokens a call). So only long or looping deep work gets more:
-     - **Light and standard:** the project's default. The reference implementation sets 400k in its
-       checked-in project settings (`modelSettings.<model>.autoCompactWindow`). **That setting is keyed by
-       the model ID:** when a tier moves to a newer model, add the new ID there too, or workers on it lose
-       the setting.
-     - **Deep:** 500k.
-     - **Deep and any one of these:** 750k. The work loops (the AI's instructions and their
-       simulations: 150 or more calls of read, revise, rerun); the request is wide or structural; xhigh
-       effort; a long request (more than 80 words).
-     - **Deep, xhigh, and it loops or is long:** 1M.
-     - **Deep work capped to the middle model keeps the default:** that model's window isn't known to
-       be larger.
-     - **How it reaches the session:** where the session-start tool has no setting for it, keep one
-       saved environment per window, each setting `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, and start the
-       worker in the one it needs. The default needs none. If one is missing, start without it and say
-       so in the report.
-     - **A gitignored local settings file at the repository root reaches worktree sessions too,** so it
-       can't keep a setting to the coordinator alone.
-     - **Try any setting in a throwaway session before relying on it.** **Not verified yet:** that a
-       saved environment's variable wins over the project's per-model window.
-2. **Check usage first.** Near the plan's limit (85% of either window), start the work as `can-wait` and
-   say why. At the limit, don't start; tell the owner when it resets.
-3. **Reuse an idle session before you start a new one.** A session qualifies when its last turn has
-   ended, it has nothing registered, its worktree is clean on a fresh branch with nothing ahead of
-   `main`, and it isn't archived. If none qualifies, start a new one. **A busy session never takes a
-   new request, even in the same area.** When a live worker is on the same screen or files
-   (`work.ps1 list` shows who is on what), say so in the report, and put it in the new brief: that
-   worker's branch, keep to your own part, rebase before queueing.
+**This plugin ships the command: don't write one per project.** It is the `dispatch` skill, typed as
+`/<plugin>:dispatch <request>` (`/app-development:dispatch` when this plugin is installed by itself).
+Its `SKILL.md` holds the steps, the brief and the report; `${CLAUDE_SKILL_DIR}/../dispatch/scripts/dispatch-plan.ps1`
+holds the sizing rules. **Those two are the rules. This section is why they are that way,** and what to
+change for a project. The command also works in a project with no pipeline: it uses what it finds. (The
+claude.ai upload doesn't have it: there are no sessions to start there.)
 
-   Skip a candidate whose model or effort is below what step 1 chose (don't raise it unless the owner
-   says so), whose context holds unrelated work or is too full (below), that is a Remote Control
-   bridge session (§11), that has a queued branch the watcher hasn't reported on yet, or that the owner
-   is typing in. Among several, prefer the one whose last work touched the same area, then the one
-   idle longest. Where the session tools don't report a session's model and effort, the fit can't be
-   checked from them: use what you set if you started it, and for one the owner started, say in your
-   report that you assumed its default was high enough, so the owner can correct it. **Why:** a
-   session that already has the area's files in context starts faster and costs less than a fresh one
-   reading them again.
+**What a project adds,** all optional: its own protected areas, model choices and paths in
+`.claude/dispatch.json`, and anything in words under a "Dispatch" heading in `CLAUDE.md`. The dispatch
+skill documents both. A project with its own `/dispatch` keeps it: a plugin's command always carries the
+plugin's name, so both load and neither hides the other.
 
-   **Weigh what reuse saves against what it costs.** It saves the first reading (minutes, and tens of
-   thousands of tokens), and only when the request is about the same files. It costs the session's
-   whole context again on every call.
-   - **Reuse** when the request continues that session's last change (the same files, or the owner
-     answering what it showed them) and its context is under about 40% of its window.
-   - **Start a new one** above that, or when the work will loop many times on something read back and
-     revised (generated output, simulations) and its context is over about 25%. Put what the old
-     session knew in the brief: the branch or commit to build on, the files, the owner's last words on
-     it.
-   - When it's close, start a new one: a brief costs less than a compaction.
+**Why the first step is "is it work at all?":** owners type the command for questions too. One asked why
+so many test devices were running, and what was using the CPU. A worker would have taken minutes to read
+in, and answered in another session. Something the owner wants to discuss does get a session, one that
+changes nothing until they agree.
 
-   **Why:** a week-old session began each change at 140 to 170 thousand tokens of context, against 82
-   thousand for a new one. It averaged 250 thousand a call and was compacted twice in five hours,
-   losing its place each time. The percentages are starting points from that one case.
-4. **Start or brief the session** (a new one in a fresh worktree, with the model and effort from step
-   1). The brief is self-contained: the request in the owner's words and what it means in two
-   sentences at most, where to look first in the spec and the intent docs, what done looks like with
-   the invariants it must keep by name, any live worker on the same files (step 3), and **the
-   Feature Worker rules by pointer, not copy** ("follow the Feature Worker rules in `CLAUDE.md`").
-   **Why:** a copy goes stale the next time the rules change. A reused session's brief adds one line: this is a fresh request, separate from its last
-   change, so register it with `work.ps1 start`.
-   - **When the session tool refuses to start one, propose it instead.** In the desktop app it refuses
-     on a turn that another session's message or an automated event began. Offer the session as a card
-     for the owner to start, with the same title and brief, say so in the report, and carry on.
-   - **Title it `worker: <summary>`,** the summary in 5 to 7 words in the style of a `work.ps1`
-     summary. Start a new session with that title, and make the brief's first line tell the worker to
-     rename itself to it (in the desktop app, `set_session_title`). **Why:** a reused session still
-     carries its last task's name, and the owner finds work by title.
-   - **Questions go to a council first.** Before asking the owner, the worker convenes the `council`
-     skill (the classic panel for a simple question; `user-calibration.md` §11) and acts on a high or
-     medium confidence verdict, saying in one line what it decided. It asks the owner when confidence
-     is low, when the question is the owner's taste or the owner's decision, or whenever it would
-     rather ask: asking is always welcome, with the question tool (§3). **Why:** the owner is often
-     elsewhere when dispatched work runs, and a council answers in minutes. A council informs a
-     decision but never makes the owner's.
-5. **Log it, then report in a fixed shape.** Append a row to a dispatch log in the pipeline's state
-   folder: time, request, session, branch, tier, model, effort and the expected minutes. Then report:
+**Why the sizing is a script:** a judgement made afresh each time drifts, and can't be tested. The words
+go in; a tier, a model, an effort, a compact window and the reasons come out.
 
-   ```
-   **Dispatched:** <the request>
-   - Where: <session link (§8)>, new or reused, and why
-   - Runs on: <model>, <effort>, <tier>, and the reason ("assumed: owner-started default" if unverified)
-   - ETA: about <N> minutes, release <X.Y.Z> (<short context>)
-   - Urgency: <asap | normal | can-wait>, and why
-   - Watch: <board link (§10)>
-   ```
+- **Protected areas raise the model; width alone raises the effort.** A big layout job is long, not
+  subtle. Next to a protected area it is both.
+- **How a protected screen looks is not what it protects,** but the worker is still working next to it: the
+  middle tier, never the light one. "The button should read Done" is light; "the unlock button should read
+  Open" is not.
+- **Well-scoped, mechanical changes go to the cheapest model.** The owner saw simple fixes going to the
+  middle model "because the app has invariants" and asked for the cheaper one. The brief is the safety
+  net: it names the files and the exact words, and a light worker that finds more than that stops.
+- **The compact window goes with the model and effort.** A compaction loses the worker's place, but every
+  call pays for the whole context (a week-old session was measured at 250k tokens a call). So only long or
+  looping deep work gets more than the project's default: 150 or more calls of read, revise and rerun, as
+  on an AI's instructions and their simulations.
+  - **The default is the project's setting,** `modelSettings.<model>.autoCompactWindow`; the reference
+    implementation checks in 400k. **It is keyed by the model ID:** when a tier moves to a newer model, add
+    the new ID there too, or workers on it lose the setting.
+  - **A bigger one reaches the session through a saved environment** that sets
+    `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, one per size, named in `.claude/dispatch.json`. **Not verified yet:**
+    that its variable wins over the project's per-model window.
+  - **A gitignored local settings file at the repository root reaches worktree sessions too,** so it can't
+    keep a setting to the coordinator alone. Try any setting in a throwaway session before relying on it.
+- **Never fall back to a cheaper model quietly.** A session starts only its own model family or a cheaper
+  one, at its own effort or lower, so a coordinator on the middle model can't start a top-tier worker. It
+  asks. A quiet downgrade on the riskiest work is the one outcome the sizing exists to prevent.
 
-   **The ETA is computed, not guessed.** N is the time to queue plus the median of the last 20 release
-   runs. The time to queue is the median of the actual minutes of the last 40 queued branches (§7); once
-   5 dispatches of the same tier have actual times, joined to the log by branch, use only those. X.Y.Z
-   is the next point version after the newest tag. The bracket holds one short clause, and only when
-   something moves the answer: it waits for the owner's pick, it is larger than past work, branches are
-   queued ahead, or it is a minor if the owner says so. The worker's own estimate, when it registers,
-   replaces this one on the board. Don't wait for the worker: its branch comes through the queue like any other. **Why:**
-   the owner asked for the work and wants to know where it went and when it lands, the same way every
-   time; the log is what lets the estimate learn each tier's real times.
+**Why reuse has so many conditions:** it saves the first reading, and only when the request is about the
+same files. It costs the session's whole context again on every call. A week-old session began each change
+at 140 to 170 thousand tokens, against 82 thousand for a new one. It averaged 250 thousand a call and was
+compacted twice in five hours, losing its place each time. The percentages in the command are starting
+points from that one case.
 
-- **The session tool starts only the coordinator's own model family or a cheaper one,** at an effort
-  no higher than the coordinator's. A coordinator on a mid-tier model can't start a top-tier session.
-  **When the plan needs more than the coordinator has, stop before starting anything and ask the
-  owner,** in one question with three answers:
-  1. **"I'll switch the coordinator to the stronger model."** Wait, then plan again without the cap.
-  2. **"Run it on the cheaper model."** Go ahead, and say in the brief that the owner chose it.
-  3. **"I'll start it myself."** Write the finished brief to a file, give its path, and stop.
+**Why a council answers a worker's questions first:** the owner is often elsewhere when dispatched work
+runs, and a council answers in minutes (`user-calibration.md` §11). It informs a decision but never makes
+the owner's, and asking is always welcome, with the question tool (§3).
 
-  **Never fall back to the cheaper model on your own.** If the owner is away, hold the request and say
-  it is waiting on the model choice. **Why:** a quiet downgrade on the riskiest work is the one
-  outcome the sizing exists to prevent.
-- **Calibrate from actuals, don't guess.** When a dispatched branch is queued or released, compare its
-  real minutes (§7), joined through the dispatch log, with what its tier implied. If light work keeps running long, or deep work finishes
-  fast, change the rules and their test, not the habit.
+**What the pipeline adds** when its state folder is there:
+
+- **The ETA is computed, not guessed:** the time to queue plus the median of the last 20 release runs. The
+  time to queue is the median of the last 40 queued branches (§7); once 5 dispatches of the same tier have
+  actual times, joined to the log by branch, those alone. The release is the next point version after the
+  newest tag. The worker's own estimate, when it registers, replaces this one on the board (§10).
+- **A row in the dispatch log,** `dispatches.csv`. It is what lets the estimate learn each tier's real times.
+- **Calibrate from actuals.** When a dispatched branch is queued or released, compare its real minutes with
+  what its tier implied. If light work keeps running long, or deep work finishes fast, change the rules and
+  their test, not the habit.
 
 ---
 

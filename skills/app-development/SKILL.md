@@ -83,6 +83,7 @@ written down, not a drift.
 | Setting up versioning, a tag-triggered release build, or CI that only breaks on the server | `references/releasing.md` |
 | Delegating a large review or a research question to a subagent, or fanning out fixes across multiple files safely | `references/subagent-delegation.md` |
 | Parallel sessions, several features at once, a release coordinator, an integration queue, or starting sessions with Remote Control from a phone — an option, not the default | `references/parallel-development.md` |
+| Handing one piece of work to its own session, sized to the request, in any project | the plugin's `dispatch` skill; why it works that way: `references/parallel-development.md` §3a |
 | Writing or trimming `CLAUDE.md`, sessions that read too much before starting, build output flooding context, or cutting token use in an existing repository | `references/context-economy.md` |
 | Writing a new platform skill, or finding out what this skill expects from one | `references/platform-skills.md` |
 
