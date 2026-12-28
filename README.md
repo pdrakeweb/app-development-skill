@@ -18,7 +18,7 @@ broke that way once.
 |---|---|
 | `SKILL.md` | Entry point: the phase table, the reference index, the house rules that hold on every platform |
 | `references/user-calibration.md` | Establishing the person's experience level, then tuning vocabulary, explanation depth and how much to decide for them; building a persona; ELI5 explanations; council-backed recommendations; explain, propose, act |
-| `references/intake-interview.md` | How to run the interview, the calibration question, the platform-neutral questions, generated follow-ups, an optional persona interview |
+| `references/intake-interview.md` | How to run the interview, the record that shows every question was asked, inferred or skipped, the calibration question, the platform-neutral questions, generated follow-ups, an optional persona interview |
 | `references/design-phase.md` | Design tokens, mockups and the converge-on-one loop, contrast as a unit test, the three-seat council design review |
 | `references/product-ux.md` | What a first pass gets wrong: wording, guided flows, navigation, hierarchy, waiting and failure, settings, two devices, visible privacy, and treating each remark as a class; with a 20-line self-review |
 | `references/engagement.md` | Engagement from the research: effective rather than maximal use, what backfires, ground rules, a catalogue of gentle rewards with timings, features that aren't rewards, and how to choose and build them |
@@ -31,6 +31,7 @@ broke that way once.
 | `references/context-economy.md` | Cutting token use without losing information: `CLAUDE.md` as an index, deny rules for build output, filtering output, retrofitting an existing repository |
 | `references/releasing.md` | Version single-sourcing, tag-triggered release builds, repo hygiene that only breaks on CI |
 | `references/platform-skills.md` | What a platform skill supplies, how the two skills find each other, and what to do when there is none |
+| `scripts/interview-check.sh` | Checks the interview record: every question asked, inferred or skipped with a reason, and the ones only the person can answer confirmed by them |
 | `scripts/release-plan.ps1` | PowerShell 7 functions for a release queue: run-time estimates, go or hold, which release each branch lands in |
 | `scripts/phone-status.ps1` | PowerShell 7 functions that send a states-only summary of the board to a secret gist, for a home-screen widget |
 

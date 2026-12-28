@@ -16,7 +16,14 @@ sequence, in the same batches (e.g. for Android, `android-app-development:intake
 
 ## How to run it
 
-- **Ask Q0 first, alone.** Everything else is worded based on its answer (`user-calibration.md`).
+- **Start the interview record with the first message**, and fill it in as answers arrive (The
+  interview record, below). The spec can't start until the record passes its check.
+- **Settle Q0 first.** Everything else is worded based on its answer (`user-calibration.md`). Infer it
+  when you reliably can; otherwise ask it alone.
+- **Infer what you already know, and say so.** The request itself, the person's earlier messages, their
+  profile or saved memory and the project's instructions often hold the answer. Take it, tell them in one
+  line what you took and from where (*"Taking you as a professional developer, from your profile"*), and
+  spend the questions on what you don't know. A name, a writing style or "most people want" is a guess.
 - **Ask in batches of 2–4, not one at a time.** Use the question tool with concrete options plus a
   recommended default, so the answer can be a click rather than an essay. A ten-question
   interrogation delivered one message at a time is how an intake gets abandoned halfway.
@@ -34,6 +41,8 @@ sequence, in the same batches (e.g. for Android, `android-app-development:intake
 - **Stop when what's left is implementation detail, not judgement.** The bar: could a competent
   agent pick this wrong and have the app still look fine? If yes, it's a question. If no, decide it
   yourself and move on.
+- **Ask the judgement questions before the technical ones.** Q1 and Q9 go in the first batch. An
+  interesting technical question is easy to ask first, and then the purpose is never asked at all.
 - **Never guess an answer the user should own.** Anything unresolved goes into the spec's
   *"Needs a decision, not a guess"* section, verbatim as an open question. From the corpus:
   *"Several numbers in here look like implementation details and are actually clinical judgements.
@@ -42,12 +51,98 @@ sequence, in the same batches (e.g. for Android, `android-app-development:intake
 
 ---
 
+## The interview record
+
+**One row for every question, whether or not you asked it.** In one project about fifteen good questions
+were asked before the spec, and four that this file requires were not: what the app is not (Q1), its worst
+possible harm (Q9), what was already decided, and the playback. The spec was approved anyway, and nobody
+noticed until the person asked. A skipped question has to leave a mark.
+
+Keep the record in a file from the start: the session's scratch folder or the project's memory folder
+until there is a repository, then `docs/INTERVIEW.md`. The person doesn't need to read it.
+
+```markdown
+| Row | State | Answer | Basis |
+|---|---|---|---|
+| Q0 | Inferred | Professional developer, new to this platform | their profile |
+| Q1 | Asked | A plant-care log. Not a shop, not a social network | card, 3 May |
+| Q9 | Inferred | Never says a plant was watered when it wasn't | from the request; confirmed: card, 3 May |
+| Q10 | Open | | card sent, no answer yet |
+| Triggers | Listed | sync, any UI | |
+| F sync: who wins a conflict | Asked | The newest entry | card, 3 May |
+| F any UI: empty first screen | Skipped | | settled in the design phase |
+| C1 | Asked | No account, no adverts | card, 3 May |
+| Playback | Open | | |
+```
+
+**The rows:** `Q0` to `Q10`, `C1` and `C2` (the two closing questions), `Triggers` (every row of the
+follow-up tables that fired, here and in the platform skill, or `none`), at least one `F <trigger>: ...`
+row for each, and `Playback`.
+
+| State | Means | The row must hold |
+|---|---|---|
+| **Asked** | The person answered it, or said "you choose" | The answer, and where they gave it |
+| **Inferred** | You took the answer from something you reliably know, or classified it yourself from their other answers (Q8) | The answer, and what it came from |
+| **Skipped** | It doesn't apply, or it is yours to decide | Why, and what you picked |
+| **Open** | Not settled. A question sent and not answered is still open, and so is one answered in part. Send it once more with the next batch | What is left |
+
+**Every row needs a state, not a question.** Three or four batches is a full interview for most apps. A
+follow-up row that fires holds several questions: ask the ones where a wrong guess is expensive or wouldn't
+show in a demo, decide the rest yourself, and record those as Skipped with that reason. They come back in
+the playback, where one tap accepts them all.
+
+**Four rows belong to the person: Q1, Q9, C1 and C2.** You may draft an answer, but it counts only after
+they have said yes to that answer: put the draft on its own question as the recommended option, then add
+`confirmed:` and where. If they decline to answer, write `declined:` and their words. A draft inside a
+long spec that they approve as a whole is not a yes to it.
+
+**The gate.** Before writing the spec, run:
+
+```
+bash ${CLAUDE_SKILL_DIR}/scripts/interview-check.sh <record>
+```
+
+It fails, naming each row, when one is missing, open or has no basis, when a judgement row has no yes, when
+a trigger has no follow-up, or when the playback isn't confirmed. Fix the row by settling the question,
+never by editing the state to get past the check. Without a shell, go through the rows by hand and say in
+the playback which are inferred and which are skipped.
+
+---
+
+## When the request arrives in pieces
+
+In a chat, or a project with several threads, the person sends requirements over hours and answers
+questions on cards. There is no sitting to "run the interview" in, so the questions that aren't about the
+latest message are the ones that get lost.
+
+- **Fill the record from the first message at once,** then send the open rows in batches of 2-4 cards,
+  Q1 and Q9 among the first. Don't wait for a message that happens to touch them.
+- **After every new requirement, go back over the record.** Fill the rows it answers, and check the
+  follow-up tables again: "also let other apps send files to it" fires rows the first message didn't.
+- **Make judgement questions answerable with a tap.** For Q1, offer the things this app could be mistaken
+  for; for Q9, two or three real harms; for C1, the draft list. All come from what they told you. If the
+  card takes one pick, ask which matters most and put the rest in the playback.
+- **A card must stand alone.** It may be all the person sees, so it holds the list or the draft itself, not
+  "see above".
+- **One agent owns the record.** When a coordinator and a worker both talk to the person, each answer goes
+  to the owner, and only the owner sends interview questions.
+- **"That's enough questions, write the spec"** ends the questions, not the playback. Decide what's left
+  yourself, then send one last batch: the draft "never do" list, what's already decided, and the playback,
+  each a single tap. It isn't a yes to drafts they haven't seen. If they still say no, record `declined:`
+  and list those rows under *"Needs a decision, not a guess"* in the spec.
+- **Research and sketches can go on while rows are open.** Asking for approval of the spec can't.
+- **A requirement that arrives after the playback** reopens the rows it changes. Play back those rows only.
+  After the spec is approved it is also a change to the spec, with its own line in `docs/DECISIONS.md`.
+
+---
+
 ## Question 0 · Who am I talking to?
 
-**Ask this before Q1, on its own.** It decides how every question below gets worded, how much you
-explain, how much you decide rather than ask, and how much of the toolchain setup you hand over.
-Full detail — the five levels, the calibration table, the plain-language glossary — is in
-`user-calibration.md`.
+**Settle this before Q1.** If their profile, saved memory or earlier messages already say it, infer it
+and say so in one line; a wrong reading costs them one sentence. Otherwise ask it on its own. It decides
+how every question below gets worded, how much you explain, how much you decide rather than ask, and how
+much of the toolchain setup you hand over. Full detail — the five levels, the calibration table, the
+plain-language glossary — is in `user-calibration.md`.
 
 > Before we start — how much software or <platform> experience do you have? I'll match how much I
 > explain to your answer and pick sensible defaults for anything you'd rather not decide. No wrong
@@ -62,8 +157,9 @@ over-explaining costs one sentence to correct, while under-explaining loses some
 
 Then apply it to everything that follows:
 
-- **At Novice/Beginner, ask fewer questions, not more.** Q1, Q7, Q9 and Q10 are the ones that
-  genuinely need their judgement; decide the rest yourself and say plainly what you picked and why.
+- **At Novice/Beginner, ask fewer questions, not more.** Q1, Q7, Q9, Q10 and the two closing questions
+  are the ones that genuinely need their judgement; decide the rest yourself, say plainly what you picked
+  and why, and record each as Skipped with that reason.
   Asking a novice to choose a navigation library is not consultation, it's abdication.
 - **At Intermediate/Advanced, keep general programming vocabulary and explain the platform-specific
   terms anyway.** A strong engineer new to a platform knows what a build system is and does not know
@@ -95,8 +191,8 @@ Then apply it to everything that follows:
 
 ## The ten core questions
 
-Ask these — or the subset that survives Q0 and earlier answers — every time. Q3, Q4 and Q8 are
-asked from the platform skill's overlay.
+Settle every one of these every time: asked, inferred or skipped, each with its row in the record. Q3, Q4
+and Q8 are asked from the platform skill's overlay.
 
 ### 1 · What is this app for, and what is it deliberately *not*?
 
@@ -131,11 +227,13 @@ platform skill's bootstrapping reference calls out by name.
 
 ### 4 · Platform fit — ask the platform skill's "how old a device" question here
 
-Which versions of the platform the app must work on, and which specific device(s) will actually be
-tested on. Ask it in the person's words — never in the platform's build-setting names, which are
-outputs of this question, not inputs to it. The platform skill's overlay words the question, its
-options and what each answer decides. "You choose" is a legitimate answer: pick the platform
-skill's default, say you picked it, and record it as your decision.
+Which versions of the platform the app must work on, and which specific device(s) will actually be tested
+on. For each device, also: **who runs the tests on it, can it stay connected to the build machine, and
+from when?** "I'll test on my phone" can mean by hand once the app is finished, and a plan that assumed a
+connected phone from day one then has to be rewritten. Ask it in the person's words — never in the
+platform's build-setting names, which are outputs of this question, not inputs to it. The platform
+skill's overlay words the question, its options and what each answer decides. "You choose" is a
+legitimate answer: pick the platform skill's default, say you picked it, and record it as your decision.
 
 ### 5 · What visual style?
 
@@ -179,8 +277,9 @@ Anything past "preferences only" pulls in these, and they're quick:
 - **On-device only, or does it sync?** ("All data stays on device" is a constraint worth writing in
   those words if it's true — it makes an analytics SDK a spec violation rather than a judgement
   call.)
-- **Backup/export/restore — needed?** Build the local export/import fixture first, cloud sync on top
-  of it (the platform skill's storage and cloud reference covers the how).
+- **Backup/export/restore — needed?** If yes, the backup row of the follow-ups applies. Build the local
+  export/import fixture first, cloud sync on top of it (the platform skill's storage and cloud reference
+  covers the how).
 
 The platform skill's overlay adds its automatic-backup question here.
 
@@ -233,24 +332,32 @@ permissions).
 | **The app generates content** | Who pays: a key in the app, or the person's own AI app? What voice, and is there a hand-made example to match? What may it never write? (`ai-features.md` §1) |
 | **On-device model** | How big is the download, and over what network? Where is it cached, and is integrity verified? What does the app do while it downloads, and if it fails halfway? |
 | **Sensitive data** | Encryption at rest? Passphrase — user-supplied or derived? What's the recovery story if it's forgotten? Who else physically handles the device? Is a demo/fixture dataset needed for testing — and is fabricating data about a real person acceptable here? (In the corpus, it was not.) |
+| **It holds the person's own files or media** | Which kinds must work? What happens with a format the device can't open, or a damaged file: refuse it, keep it and say so, or play what it can? How do files get in (picked, sent from another app, watched folder) and out? What happens to the original after an import? |
+| **Backup or restore wanted** | Where does it go, by name, and does that service limit file size or total space? How big can the data get? After a restore on a new device, does it carry on with the old backup or start a new one, and is the old device still in use? What is needed to open a backup, and what if that is lost? |
+| **It locks, or hides content** | What may go on while it is locked (long jobs, playback, notifications), and what may those show? Are screenshots, the app switcher and casting allowed? Is there a second way in, and what happens after repeated wrong tries? |
+| **A promise about the network** ("offline", "nothing leaves the device") | Which parts may connect, to what, and for what? Does the promise cover code inside libraries that the app never calls? Ask before choosing libraries: a strict yes rules some out |
 | **Sync / multi-device** | Which side owns the data? What happens when they disagree? Does a newer client have to talk to an older one — and if so, does the wire format depend on any type that can be renamed? |
 | **Two people share it** | What does each see of the other's, and who decides? Who acts at each step, and what does the other see meanwhile? How quickly must one device follow the other? (`product-ux.md` §8) |
 | **A long questionnaire or setup** | Which questions are needed before first use, and which can wait? In what order? Is there a fast path for repetitive parts? Propose the order and the presets, and let them correct those (`product-ux.md` §3) |
 | **LAN / discovery / accessory** | Real device required for testing — confirmed? What's the manual-address fallback for emulator work? What does "the thing went away" look like, and how long before the app gives up? |
 | **Named safety invariant exists** | What's the automated test that proves it? What's the observable symptom if it's ever violated? Does any module get to opt out? |
-| **Distributed beyond you** | Crash reporting — wanted, or forbidden? Privacy policy needed? What's the update path once someone else has an old build? |
+| **Distributed beyond you** | Crash reporting — wanted, or forbidden? Privacy policy needed? |
+| **It will be updated after the first install** (almost always, "only me" included) | How does a new version reach each person, and does everyone have the account that route needs? Does another app of theirs already do this? Is there a key or account without which updates stop, and where is its second copy? |
 | **Any UI at all** | What does the person call the main things in it? Those words go on the screens (`product-ux.md` §2). What does every screen show with *no data yet*? (Empty states earn their place here — the corpus's rule is that a value computed from nothing must never render as a finding, and an empty first install is the cheapest possible test of it.) |
 | **Any failure path at all** | When something doesn't work, what does the user see? A button that does nothing with no explanation is treated as the worst failure mode in this corpus, worse than an error message. |
 
-Two questions worth asking at the end of *every* interview regardless of answers:
+Two questions to settle at the end of *every* interview regardless of answers. Each is its own question:
+not a line in the spec's approval, and not a list you drafted that they never saw apart from the spec.
 
-1. **"What should this app never do?"** — collected as a list, it goes into the spec verbatim. The
+1. **"What should this app never do?"** (`C1`) — collected as a list, it goes into the spec verbatim. The
    corpus example: *"No cloud sync, no account, no analytics, no crash reporter. No streaks, badges,
    congratulation or encouragement to do more."* Every one of those has since prevented a
    well-intentioned wrong feature.
-2. **"What's already decided that I shouldn't re-open?"** — carried into the spec as an *"Answered,
-   so nobody re-opens it"* section. Without it, every new session re-litigates the same three
-   architecture choices.
+2. **"What's already decided that I shouldn't re-open, and does another app of yours already do part of
+   this the way you like?"** (`C2`) — carried into the spec as an *"Answered, so nobody re-opens it"*
+   section. Without it, every new session re-litigates the same three architecture choices. The second half
+   saves research: in one project a backup and update route was designed, approved and then replaced the
+   same day, because the person's other app already had a better one and nobody had asked.
 
 ---
 
@@ -303,7 +410,14 @@ specific, details that feel too personal — so expect one round.
 ## Closing the interview
 
 Play the answers back as a compact summary — one line per question — and get an explicit
-confirmation before writing `docs/APP_SPEC.md`. Corrections at this point are free; the same
-correction after Phase 3 is a rewrite.
+confirmation before writing `docs/APP_SPEC.md`. **Mark what you inferred and what you decided for them,**
+and put those lines first: they are the ones that can be wrong. Corrections at this point are free; the
+same correction after Phase 3 is a rewrite.
+
+**Approving the spec doesn't replace the playback.** The spec is long, and an assumption in the middle of it
+reads like a fact. The playback is short enough to disagree with.
+
+Record the yes on the `Playback` row (state `Confirmed`, and where they said it), then run the check (The
+interview record, above). It must exit 0.
 
 Then hand off to `lifecycle.md` Phase 1.

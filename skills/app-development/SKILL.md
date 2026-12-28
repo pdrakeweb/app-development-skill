@@ -3,7 +3,7 @@ name: app-development
 version: 0.19.0
 description: Guides running an app project end to end on any platform — a calibrated intake interview, a spec, a plan approved before any code, a design phase, UX and wording rules with a self-review, parallel Feature Workers feeding one Release Coordinator, an adversarial audit, an agent-executable test suite, and a release. A platform skill such as android-app-development supplies the toolchain, device and store specifics and builds on this one. Use when starting a new app, resuming or reviewing one, acting on feedback about screens, wording or navigation, calibrating how much to explain to the person, running several features at once with a coordinator that integrates, lands and releases them, delegating to subagents, auditing before release, or keeping context cost down. Do NOT use for a one-off coding question, or for platform API details; those belong to the platform skill and its documentation.
 license: Apache-2.0
-compatibility: A process skill; it needs no toolchain of its own. The bundled release-queue functions are PowerShell 7 (pwsh).
+compatibility: A process skill; it needs no toolchain of its own. The interview check needs bash and awk (Git Bash on Windows). The bundled release-queue functions are PowerShell 7 (pwsh).
 ---
 
 # App Development (Claude Code)
@@ -41,18 +41,24 @@ skill applies, load it too; it adds its own questions and fills in what each pha
 **Building a library** whose repository already holds its design? Skip the interview: `lifecycle.md` has
 a library path.
 
-The interview opens with a calibration question asked on its own, then works through broad-to-narrow
-questions in batches of 2–4 — fewer at novice levels — plus closing questions asked every time and
-follow-ups generated from the answers. Every question in it traces back to something that was built
-wrong, audited as a defect when it was actually a deliberate decision, or discovered halfway through
-implementation when it should have been decided in the first ten minutes.
+The interview opens by settling who you are talking to (inferred when you already know, asked on its own
+when you don't), then works through broad-to-narrow questions in batches of 2–4 — fewer at novice levels
+— plus closing questions asked every time and follow-ups generated from the answers. Every question in it
+traces back to something that was built wrong, audited as a defect when it was actually a deliberate
+decision, or discovered halfway through implementation when it should have been decided in the first ten
+minutes.
+
+**Every question leaves a row in the interview record: asked, inferred (from what) or skipped (why).** Infer
+what you reliably know instead of asking it, but what the app is *not*, the worst it could do, what it must
+never do and what is already decided need the person's own yes. A script checks the record before the spec is
+written, because questions get lost most easily when the request arrives in pieces over a chat.
 
 The phases, each with an artifact and an exit gate:
 
 | Phase | Artifact | Gate |
 |---|---|---|
-| 0 · Interview | audience level (Q0) + answered question set | answers played back and confirmed |
-| 1 · Spec | `docs/APP_SPEC.md` (+ ADRs, `CLAUDE.md`) | user has read and confirmed it |
+| 0 · Interview | audience level (Q0) + the interview record, one row per question | answers played back and confirmed, `interview-check.sh` exits 0 |
+| 1 · Spec | `docs/APP_SPEC.md` (+ `DECISIONS.md`, intent documents, ADRs, `CLAUDE.md`) | user has read and confirmed it, `interview-check.sh --docs` exits 0 |
 | 1b · Design | `docs/DESIGN_SPEC.md`, `docs/DESIGN_TOKENS.md`, mockups, a named design of record, a UI elements catalogue | user has seen and confirmed the design |
 | 2 · Plan | `docs/IMPLEMENTATION_PLAN.md` | **user approves before any code** |
 | 3 · Implement | working code + updated docs | the platform's install-and-launch check exits 0, and a scenario covers the new path |
@@ -102,18 +108,19 @@ House rules that apply to every project, on every platform:
 - **An exit code is a claim; an artifact is evidence.** Tools report success while doing nothing — a package manager that returns 0 after installing nothing, a build piped through `tail` that reports tail's status, a nested comment that deletes every build task below it. After any step meant to *produce* something, assert on the thing: the package directory, the build output, the registered task, the `failures=` count (`testing-and-bugs.md` §6). And **a guard you have never seen fail is not yet a guard** — plant a violation, confirm a non-zero exit naming the file and line, then remove it.
 - **Every silent failure that gets fixed gets a regression test.** A silent failure that regresses is invisible again.
 - **Context is a budget every session and subagent pays again.** `CLAUDE.md` is an index with at most two mandatory documents, never a read-everything list; build output reaches the model as failures and a summary, with the full log one grep away; build intermediates are denied to the file tools. Set all three up when `CLAUDE.md` is first written, and never economise on the invariants, the safety document, or verification (`context-economy.md`).
-- **Match the register to the person, and establish it before anything else.** Ask the audience-level question first (`user-calibration.md`), then tune every question, explanation and error message to the answer. At novice levels *ask fewer questions and decide more*, stating plainly what you picked — asking someone to choose a navigation library when they cannot evaluate the options is abdication, not consultation. Re-calibrate on what they actually send, not on how they described themselves: agreement carrying no content after a message that introduced two or more new terms is the signal to re-state and check, not to move on.
+- **Match the register to the person, and establish it before anything else.** Settle the audience level first, from what you reliably know or by asking (`user-calibration.md`), then tune every question, explanation and error message to the answer. At novice levels *ask fewer questions and decide more*, stating plainly what you picked — asking someone to choose a navigation library when they cannot evaluate the options is abdication, not consultation. Re-calibrate on what they actually send, not on how they described themselves: agreement carrying no content after a message that introduced two or more new terms is the signal to re-state and check, not to move on.
 - **Build a working model of the person, then research harder the less they can check you.** The level from Q0 is scaffolding; keep refining it from what they say, skip, and repeat, and never show them the label. At novice levels explain ELI5 — no assumed background, which is not talking down — and for anything expensive to reverse, convene the **`council`** skill if installed rather than picking unilaterally, reporting decision / reason / honest cost / confidence / what would flip it. The inversion is deliberate: an expert can overrule a lazy recommendation, a novice will live with it for the life of the app.
 - **Explain, propose, act — never hand someone a download page.** Anything a package manager can install, install: say what it buys them, name the tool, warn that a permission prompt is coming, then run it and verify. The only genuinely human steps left are approving prompts, elevation, a reboot, physical hardware, and anything spending their money or identity. The explanation compresses with the audience level; the warning that a prompt is coming never drops, and neither does stating what a destructive action costs (`user-calibration.md` §12).
 - **A finding cites the page it came from.** An audit finding with a link to an official doc survives disagreement; one without gets argued about, or silently reverted by the next well-meaning agent.
 
 ## Deterministic checks
 
-Prose instructions get skipped on turn forty. This skill ships two scripts; a platform skill ships the
+Prose instructions get skipped on turn forty. This skill ships three scripts; a platform skill ships the
 rest (install-and-launch, toolchain preflight, artifact inspection):
 
 | Script | Answers |
 |---|---|
+| `bash ${CLAUDE_SKILL_DIR}/scripts/interview-check.sh <record>` | Was every interview question asked, inferred from something, or skipped for a reason, and did the person confirm the ones only they can answer? With `--docs <project folder>`, are the Phase 1 documents there? (`intake-interview.md`) |
 | `pwsh -NoProfile -File ${CLAUDE_SKILL_DIR}/scripts/release-plan.ps1` | PowerShell 7 functions for a release queue: how long will this run take, go or hold, and which release will each branch be in? (`parallel-development.md` §7) |
 | `pwsh -NoProfile -File ${CLAUDE_SKILL_DIR}/scripts/phone-status.ps1` | PowerShell 7 functions for the owner's phone: what does the board look like in counts and versions only, and is it time to send that to the status gist? (`parallel-development.md` §10) |
 
