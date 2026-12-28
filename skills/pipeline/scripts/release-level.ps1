@@ -36,14 +36,14 @@ $added = @(Get-GitLines @('diff', '--name-only', '--diff-filter=A', $Base, $Head
 $lines = 0
 foreach ($m in [regex]::Matches((& git diff --shortstat $Base $Head | Out-String), '(\d+) (insertion|deletion)')) { $lines += [int]$m.Groups[1].Value }
 
-# The rules that fit, as reasons.
+# The rules that fit, as reasons. ($r['count'], because $r.count is how many keys the table has.)
 function Get-Hits($rules) {
     foreach ($r in @($rules | Where-Object { $_ })) {
         $hit = @($(if ($r.added) { $added } else { $files }) | Where-Object { $_ -match $r.match })
         if ($hit.Count -and $r.lines) {
             $hit = @($hit | Where-Object { @(Get-GitLines @('diff', '-U0', $Base, $Head, '--', $_) | Where-Object { $_ -notmatch '^(\+\+\+|---) ' -and $_ -match $r.lines }).Count })
         }
-        if ($hit.Count -ge [Math]::Max(1, [int]$r.count)) { "$(if ($r.why) { $r.why } else { "a change matching $($r.match)" }) ($($hit[0])$(if ($hit.Count -gt 1) { " and $($hit.Count - 1) more" }))" }
+        if ($hit.Count -ge [Math]::Max(1, [int]$r['count'])) { "$(if ($r.why) { $r.why } else { "a change matching $($r.match)" }) ($($hit[0])$(if ($hit.Count -gt 1) { " and $($hit.Count - 1) more" }))" }
     }
 }
 $major = @(Get-Hits $L.major); $minor = @(Get-Hits $L.minor)

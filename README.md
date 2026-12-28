@@ -51,6 +51,22 @@ session that talks first. It needs no setup and no release pipeline; it uses wha
   `pwsh`. On a Mac or Linux without PowerShell, Claude sizes by a table instead.
 - **It isn't in the claude.ai zip,** which holds the `app-development` skill only.
 
+### The pipeline
+
+```
+/app-development:pipeline setup
+```
+
+Several sessions finish work at once; one coordinator tests it together, releases it and sends back what fails. The
+scripts run from the plugin. A project keeps a settings file, a launcher, and a block of rules in its `CLAUDE.md`.
+
+- **In parts:** `worker` (register work, tests in one line), `integrate` (a queue, and a coordinator you run), `watcher`
+  (runs the coordinator for you, with a live dashboard on `127.0.0.1`).
+- **Setup shows what it will change first.** Releases, uploads, pre-releases and starting at sign-in stay off until the
+  project turns them on. `/app-development:pipeline uninstall` takes it out again.
+- **Needs** git and PowerShell 7; the watcher needs Windows and a signed-in Claude Code.
+- **What has been tested, and what hasn't:** `parallel-development.md` §12.
+
 ## The process it runs
 
 ```
@@ -111,8 +127,8 @@ bash tools/validate-repo.sh
 ```
 
 Checks `SKILL.md` frontmatter against Anthropic's naming and description rules, version drift between
-`SKILL.md` and `plugin.json`, JSON validity of the manifests, that the release-queue and dispatch
-functions pass their tests, and docs integrity: every referenced file exists, every `§N` cross-reference resolves, code
+`SKILL.md` and `plugin.json`, JSON validity of the manifests, that the release-queue, dispatch and
+pipeline scripts pass their tests, and docs integrity: every referenced file exists, every `§N` cross-reference resolves, code
 fences balance, and every script the docs promise ships. CI runs the same script.
 
 ## Where this came from

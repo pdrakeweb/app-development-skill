@@ -50,13 +50,16 @@ $all = @($checks | ForEach-Object { $_.name })
 # The project's rules first, then these. The first match wins, so order matters: a Markdown file the app itself reads
 # needs a rule of its own above the one for documents.
 $rules = @($suite.rules | Where-Object { $_ }) + @(
-    @{ match = '\.(md|txt|png|jpe?g|svg)$'; checks = @(); app = $false; why = 'a document' }
+    # Only what is surely a document. Text files and pictures aren't: requirements.txt or an icon can break the app.
+    @{ match = '\.md$|(^|/)LICENSE(\.txt)?$'; checks = @(); app = $false; why = 'a document' }
     @{ match = '^(docs|\.claude|\.github|\.vscode)/|^\.(gitignore|gitattributes|editorconfig|worktreeinclude)$'; checks = @(); app = $false; why = 'documents, pipeline or repository settings' }
 )
 
 function Get-Plan {
     if ($Full -or -not $Base) { return @{ checks = $all; app = $true; lines = @("all checks ($(if ($Full) { '-Full' } else { 'no -Base' }))") } }
-    $files = @(git diff --name-only "$Base" "$Head")
+    # The release commit writes only the version: no reason to run what the change itself doesn't need.
+    $upTo = if ($Release -and (git log -1 --format=%s $Head) -match '^Release v\d') { "$Head~1" } else { $Head }
+    $files = @(git diff --name-only "$Base" "$upTo")
     if ($LASTEXITCODE -ne 0) { Fail 2 'plan' '' "git diff $Base $Head failed" }
     $need = [Collections.Generic.HashSet[string]]::new(); $app = $false; $lines = @()
     foreach ($f in $files) {

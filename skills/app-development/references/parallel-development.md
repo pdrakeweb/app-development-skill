@@ -12,6 +12,13 @@ Windows-only; it hasn't been run on macOS or Linux. The parts of it that depend 
 tasks, emulator, build and package tooling) are in the platform skill's overlay of this file; this
 file is the pattern.
 
+**This plugin ships it as working files: don't write it per project.** The `pipeline` skill sets it up in a
+project, in parts (workers only; a coordinator run by hand; the watcher and its board), and the `integrate`
+skill is the runbook. A project keeps one settings file, `.claude/pipeline.json`, and a launcher that finds the
+scripts after every plugin update. **Those files are the rules. This one is why they are that way,** and what to
+keep when you change one, or when a project has a pipeline of its own. What has been tested in the shipped form
+is in §12. (The claude.ai upload doesn't have it: there is no computer to run it on.)
+
 **Contents:** [1 · When to use it](#1--when-to-use-it-and-when-not) ·
 [2 · The roles](#2--the-roles) · [3 · Feature Worker rules](#3--feature-worker-rules) ·
 [3a · Dispatching work from the coordinator](#3a--dispatching-work-from-the-coordinator) ·
@@ -124,7 +131,9 @@ watcher:     tell each worker its outcome -> start a fixer if nobody owns a fail
 
 ## 3 · Feature Worker rules
 
-These go in `CLAUDE.md`, in the role section. Workers read them from committed `main` (§13).
+These go in `CLAUDE.md`, in the role section. Workers read them from committed `main` (§13). The `pipeline`
+skill's setup writes the general ones there, between two marks, from its `assets/worker-rules.md`; the design,
+change-trailer and platform rules below are the project's to add.
 
 - **Register the work before building it,** if the pipeline batches releases (§7).
 - **Design anything on screen first,** before code, by the steps in `docs/DESIGN_PROCESS.md`
@@ -290,7 +299,9 @@ the owner's, and asking is always welcome, with the question tool (§3).
 
 ## 4 · The coordinator runbook
 
-A slash command (`.claude/commands/integrate.md`) that processes **exactly one batch**, often a batch
+**It ships as the `integrate` skill,** which reads what differs between projects from their settings.
+
+A runbook that processes **exactly one batch**, often a batch
 of one, and stops. The watcher names the batch: `/integrate <branch>@<sha> ...`. Run by hand with no
 arguments, it takes the oldest queued branch. It usually runs headless with nobody watching, so it is
 written to be followed literally.
@@ -555,7 +566,10 @@ takes under a minute, and a release about ten.
 ## 6 · The watcher
 
 A script started at login that polls for `ready/*` tags, decides what goes next, and runs the
-coordinator headless: `claude -p "/integrate <branch>@<sha> ..."`.
+coordinator headless: `claude -p "/integrate <branch>@<sha> ..."`. **It ships:**
+`${CLAUDE_SKILL_DIR}/../pipeline/scripts/watch-releases.ps1`, run by the project's launcher
+(`.claude/pipeline.ps1 watch`). That one names the runbook by its file, not as a command, so it works whatever
+the plugin is called.
 
 - **Fetch the tags into a namespace of your own:**
   `git fetch --prune --no-tags origin '+refs/tags/ready/*:refs/<app>/ready/*'`. Dequeued ones then
@@ -662,8 +676,8 @@ A pure function with its own tests, run on every poll. **Why:** a model call eve
 tokens to give a less repeatable answer, and this one explains itself in a log line.
 
 **It ships with this skill:** `${CLAUDE_SKILL_DIR}/scripts/release-plan.ps1` has the decision, the
-estimates and the forecast (§10) as functions, for PowerShell 7. Copy it into the project and load it
-from the watcher.
+estimates and the forecast (§10) as functions, for PowerShell 7. The shipped watcher loads it. A pipeline of
+your own copies it into the project and does the same.
 
 With **C** the minutes a release with one branch takes, holding the queue **r** minutes for the next
 arrivals:
@@ -954,7 +968,8 @@ timeframe it should evaluate if it can make its own decision ... If so it should
 
 One HTML page that answers "what is happening?" at a glance: lanes for in progress, needs input, queued,
 testing, needs a fix and done; the current plan ("Holding until about 10:52: sharing one release with X"); and
-a release log.
+a release log. **It ships:** `${CLAUDE_SKILL_DIR}/../pipeline/assets/board/index.html`, served by
+`${CLAUDE_SKILL_DIR}/../pipeline/scripts/board-server.ps1`.
 
 **Three boxes at the top:** the latest release, the next one with its countdown, and how old the data
 is. **Why:** the same facts in one line of phrases were hard to pick out. A row for each later release
@@ -1110,10 +1125,33 @@ claude remote-control --spawn worktree --no-create-session-in-dir --permission-m
   already running, such as the watcher, check on every poll that the server is alive, log when it goes,
   and tell the owner. (Not yet built in the reference implementation.)
 - **Stop it with Ctrl+C, never a kill** (§13).
+- **It ships:** `${CLAUDE_SKILL_DIR}/../pipeline/scripts/start-remote-server.ps1` and
+  `${CLAUDE_SKILL_DIR}/../pipeline/scripts/stop-services.ps1`, on with `watcher.remoteControl`.
 
 ---
 
 ## 12 · Setting it up, in order
+
+**With the shipped pipeline:** use the `pipeline` skill. It looks at the project, shows the four files it would
+write, and leaves releases, uploads, pre-releases and starting at sign-in off until the project turns them on.
+Then do steps 8 to 10 below; it has a command for each.
+
+**How far the shipped copy is proven.** It was generalised from the reference implementation, whose evidence is in
+§1. **That evidence isn't the copy's own.** This is:
+
+| Part | In the shipped form |
+|---|---|
+| Setup and uninstall; the launcher finding the scripts, and again after an update | Rehearsed on throwaway repositories (`tools/test-pipeline.ps1`) |
+| Register, queue, plan; one branch, a batch, a failed batch in halves; a failed branch sent back, fixed and released with its first attempt; a conflict; the machine's own fault; a missing trailer; a minor release | The same rehearsal, with the real watcher, scripts and git, and **a stand-in for Claude that follows the runbook mechanically** |
+| Two projects at once, the board, release locks, a settings change taken up by a running watcher, stopping one of the two | The same rehearsal; a card dragged with a real mouse in a browser |
+| The pre-release lane, the fixer's start, telling an open session | The same rehearsal, with stand-ins for the build and Claude |
+| Starting at sign-in | The task was registered, read back and removed. **It has not been through a real sign-in** |
+| Levels, the suite's plan, trailers, version bump, Drive's tidy rules and upload check | Tests (`tools/test-pipeline-parts.ps1`). **No real Google account has been used with this copy** |
+| **A real Claude following the `integrate` skill** | **Not yet.** The first batch in a project is that test: watch it, on something small |
+| The watcher's sign-in token and the Remote Control server against the real service | **Not yet in this form** |
+| macOS and Linux | **Not tested.** `worker` and `integrate` should run on PowerShell 7 there; the watcher is for Windows |
+
+**With a pipeline of your own:**
 
 1. **Write the role section in `CLAUDE.md`** (§2, §3).
 2. **Write the runbook** as a project slash command (§4), and the suite (§5) with its rule list.
@@ -1137,7 +1175,7 @@ claude remote-control --spawn worktree --no-create-session-in-dir --permission-m
 ### Rehearse the pipeline without Claude
 
 Run the watcher's `-Once` in a throwaway repository with its own bare origin, fake session files, and
-a stand-in `claude` script that does real git merges. It covers holding, batching, a split, urgency
+a stand-in `claude` script that does real git merges (this repository's `tools/test-pipeline.ps1` is one to copy). It covers holding, batching, a split, urgency
 and docs in under a minute, for no tokens.
 
 - **Why:** it caught the watcher logging the wrong reason for a decision.
@@ -1168,6 +1206,9 @@ started with.
      the new one died at once, twice, with "No process is on the other end of the pipe" from git. A
      second start worked.
    - Restart only between runs: the integration lock free, nothing building.
+
+**The shipped copy** starts itself again when its settings or the plugin change, only between runs, so steps 2
+and 7 are for a pipeline of your own.
 
 **In the reference implementation:** `CLAUDE.md` ("Your role: check this first"), `.claude/commands/integrate.md`,
 `.claude/watch-releases.ps1`, `.claude/start-remote-server.ps1`, `.claude/stop-services.ps1`,

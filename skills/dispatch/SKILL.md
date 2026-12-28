@@ -40,17 +40,19 @@ Decide this first, before any script or session.
 ## 2 · Size it
 
 Run the script. Pass the person's words, not your summary. When they hold quotes, `$` or backticks, write them to a
-temporary file and pass `-RequestFile <path>` in place of `-Request`.
+file in the scratch or temporary folder, never in the project, and pass `-RequestFile <path>` in place of `-Request`.
 
 ```
-pwsh -NoProfile -File "${CLAUDE_SKILL_DIR}/scripts/dispatch-plan.ps1" -Request "<their words>" -Project "<folder>" -Own <your model id> -OwnEffort <your effort> -Json
+pwsh -NoProfile -File "${CLAUDE_SKILL_DIR}/scripts/dispatch-plan.ps1" -Request "<their words>" -Project "<folder>" -Own <your model id> -OwnEffort <your effort> [-Discuss] -Json
 ```
 
 - **No `pwsh`?** On Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File ...`, the same arguments.
 - **Only a PowerShell tool, or it refuses a nested PowerShell?** Call the script directly: `& "<path>" -Request ...`.
 - **No PowerShell at all** (a Mac or Linux without it): size by the table, look for what step 3 needs yourself, give no
   time or release number, and add "sized by hand" to the report. Don't install PowerShell for this.
-- **`-Project`** is the folder of the project the request is about. Leave out `-OwnEffort` if you don't know yours.
+- **`-Project`** is the folder of the project the request is about. It's named only in words ("in the notes app")? Look for
+  it in this folder, then beside it. If this folder holds several projects, run the script on it once: `Repos` in the answer
+  lists the ones the request names, and one name there is clear enough. Then run it again on that project. Leave out `-OwnEffort` if you don't know yours.
 - **It fails?** Say what it said. A broken `.claude/dispatch.json` is for the person to know about, not to work around.
 
 | Tier | When | Model | Effort |
@@ -80,10 +82,10 @@ report: no apology, no "n/a".
 
 | Found | Then |
 |---|---|
-| `Repos` has names: the folder holds several projects | Pick the one the request names, or the one this conversation has been about. Unclear? Ask. Never guess: the work would land in the wrong project. Then run the script again with `-Project` on it, so that its own rules count |
+| `Repos` has names: the folder holds several projects | Pick the one the request names, or the one this conversation has been about. One name is a clear answer. None, or several? Ask. Never guess: the work would land in the wrong project. Then run the script again with `-Project` on it, so that its own rules count |
 | `Git` false, `Repos` empty | Not a repository: the new session shares the folder, so only one may change it at a time |
 | `Git` and `Commits` true | The session gets its own worktree |
-| `Work` (a script that registers work) | Its `list` shows who is on what (step 4) |
+| `Work` (the command that registers work) | Its `list` shows who is on what (step 4) |
 | `WorkerRules` | `CLAUDE.md` has Feature Worker rules: the brief points at them |
 | `State` (a pipeline's records) | A time, a release number and the dispatch log (step 6) |
 
@@ -112,7 +114,7 @@ session that loses its place.
 your own part, bring in the base branch before handing in.
 
 **Start one** with `start_session`: `initiation` `user_asked`, `context` `fresh`, the plan's `model` and `effort`,
-`title` `worker: <what it is, in 5 to 7 words>`, a short `name`, and `use_worktree` true where step 3 allows it.
+`title` `worker: <what it is, in 5 to 7 words, not counting "worker:">`, a short `name`, and `use_worktree` true where step 3 allows it.
 
 - **The project isn't this session's folder:** pass it as `cwd`. If the app refuses that folder, start in this session's
   folder with `use_worktree` false, and have the brief name the project's folder and tell the session to make its own
@@ -132,7 +134,8 @@ The session has seen nothing of this conversation, so the brief stands on its ow
    work by its title, and a reused session still carries its last task's.
 2. **The request in the person's words,** then what you take it to mean, in two sentences at most.
 3. **Where to look first:** the files, the part of the spec, and why it is the way it is. Find these yourself.
-4. **What done looks like,** with the invariants it must keep, by name. Light work names the files and the exact words,
+4. **What done looks like,** with the invariants it must keep, by name. The project names none?
+   Say in a sentence what must not break. Light work names the files and the exact words,
    and says: "If it takes more than this, stop and say so."
 5. **How work is done here,** by pointer, not copy: "Follow the Feature Worker rules in `CLAUDE.md`", or just "Follow
    `CLAUDE.md`". **Why:** a copy goes stale when the rules change. With neither, write: "Work on your own branch, test
@@ -144,10 +147,10 @@ The session has seen nothing of this conversation, so the brief stands on its ow
 
 A reused session's brief adds: "A fresh request, separate from your last change."
 
-**A discussion's brief** has 1 to 3 and 6, and in place of 4 and 5: "They want to talk this through. Read what you need,
+**A discussion's brief** has 1 to 3 and 6, and in place of 4 and 5 (7 too, if they gave one): "They want to talk this through. Read what you need,
 then open with where things stand, the real options and what you'd recommend, and ask your first question. **Change
 nothing until they agree:** no edits, no commits, nothing registered or started. Once they agree, say what you'll do and
-follow `CLAUDE.md` from there." **Why:** someone who asked to talk and gets a finished branch has lost the decision.
+follow `CLAUDE.md` from there." With no `CLAUDE.md`, end with 5's last sentence instead. **Why:** someone who asked to talk and gets a finished branch has lost the decision.
 
 ## 6 · Log it and report it
 
@@ -169,6 +172,8 @@ Report in this shape, leaving out any line you have nothing real for:
 - **Where:** `<link>` is the session's own from `list_sessions` or `get_session`. It opens only on the computer, so it
   says "desktop"; the title in plain text is how they find it on a phone.
 - **ETA** only from the script, never a guess. **Urgency** only when it isn't normal.
+- Nothing was started because a question is open: **"Not dispatched yet:"** the request, then **"Waiting on:"** the question
+  in one line. No other lines.
 - A discussion starts with **"Dispatched to talk it over:"** and has no ETA.
 
 Then stop. Don't wait for the session or do its work.

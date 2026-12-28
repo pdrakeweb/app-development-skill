@@ -29,7 +29,7 @@ need() { command -v "$1" >/dev/null 2>&1 || { bad "$1 is required but not instal
 # lines and never name the encoding. Keep .ps1 pure ASCII; it is immune to how
 # the file is read, where a BOM is invisible state an editor can drop.
 head_ "PowerShell scripts"
-for f in ./*.ps1 skills/*/scripts/*.ps1 tools/*.ps1; do
+for f in ./*.ps1 skills/*/scripts/*.ps1 skills/*/assets/*.ps1 tools/*.ps1 tools/pipeline/*.ps1; do
   [ -e "$f" ] || continue
   if LC_ALL=C grep -nP '[^\x00-\x7F]' "$f" >/dev/null 2>&1; then
     bad "non-ASCII in $f (breaks under Windows PowerShell 5.1):"
@@ -80,6 +80,20 @@ for ps in "pwsh" "powershell -ExecutionPolicy Bypass"; do
   fi
 done
 [ "$ran" -eq 1 ] || printf '      no PowerShell installed - skipping the dispatch plan test\n'
+
+# ---- pipeline ----------------------------------------------------------------
+head_ "Pipeline"
+# Its rules, one at a time. The rehearsal of the whole thing (tools/test-pipeline.ps1, Windows, about ten minutes) is run by
+# hand before a release that touches skills/pipeline or skills/integrate.
+if command -v pwsh >/dev/null 2>&1; then
+  if out="$(pwsh -NoProfile -File tools/test-pipeline-parts.ps1 2>&1)"; then
+    ok "pipeline ($(printf '%s\n' "$out" | grep -c '^ok') checks)"
+  else
+    bad "pipeline:"; printf '%s\n' "$out" | grep -v '^ok' | sed 's/^/        /'
+  fi
+else
+  printf '      pwsh not installed - skipping the pipeline test\n'
+fi
 
 # ---- JSON --------------------------------------------------------------------
 head_ "JSON"

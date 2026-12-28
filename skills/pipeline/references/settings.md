@@ -52,7 +52,7 @@ ids you don't want in the repository. No secret goes in either file.
   must tell the two apart. Without it every failure is the change's.
 - **`levels`** is the place for long suites. Give each its own check, so what failed has a name.
 - **Rules:** the first match wins. `app` says whether the change reaches the people who use it, so a release is worth making. A path
-  no rule knows runs everything and counts as the app: a new folder is never skipped by accident. Documents, `docs/`, `.claude/` and
+  no rule knows runs everything and counts as the app: a new folder is never skipped by accident. Markdown files, `docs/`, `.claude/` and
   `.github/` need no rule; a document the app itself reads does.
 
 ## The levels
