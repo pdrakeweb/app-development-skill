@@ -1,6 +1,6 @@
 # The arithmetic behind a release queue (references/parallel-development.md section 7): what a run will take, whether to
 # hold the queue for work that is nearly done, and which release each branch will be in. Functions only, no side effects.
-# Needs PowerShell 7. Copy it into the project and dot-source it from the watcher. All times are minutes of wall clock.
+# Needs PowerShell 7. The shipped watcher (skills/pipeline) dot-sources it; so can one of your own. All times are minutes of wall clock.
 
 function Get-Percentile([double[]]$Values, [double]$P) {
     $v = @($Values | Sort-Object); if (-not $v.Count) { return $null }
@@ -111,7 +111,7 @@ function Step-Pins($Pins, $Go, [bool]$Jump = $false) {
 
 # ---- go or hold ----
 
-# $Queue:    @{ Branch; Urgency (asap|normal|can-wait); Release ($false: docs or tooling); Waited; Solo }, oldest first
+# $Queue:    @{ Branch; Urgency (asap|normal|can-wait); Release ($false: docs or tooling); Waited; Solo (0, or how many a retry may hold) }, oldest first
 # $Incoming: @{ Branch; Urgency; Remaining }. Include locked work however late or idle it is, with a guess for Remaining: a
 #            branch that is in neither list loses its lock.
 # $Cycle:    minutes for a release with one branch (Get-RunModel's One)
@@ -147,9 +147,16 @@ function Get-ReleaseDecision($Queue, $Incoming, [double]$Cycle, [bool]$ReleaseNo
 
     $asap = @($q | Where-Object { $_.Urgency -eq 'asap' -and -not $_.Solo })
     if ($asap.Count) { $d = & $go $asap 'marked as soon as possible, so nothing else goes with it'; $d.Jump = $true; return $d }
-    # A batch that failed is retried one branch at a time, to find the one at fault.
+    # A batch that failed is retried in halves, to find the one at fault without a release for every branch. Solo is the
+    # largest group a branch may be retried in: half its failed batch, rounded up; 1 (or $true) means alone. A half that
+    # passes ships as one release, and one that fails is halved again. Alone from the start turned two failed batches of
+    # six into ten single-branch releases.
     $solo = @($q | Where-Object { $_.Solo } | Sort-Object { $_.Urgency -ne 'asap' } -Stable)
-    if ($solo.Count) { $d = & $go @($solo[0]) 'its batch failed, so each branch is tested alone'; $d.Jump = $true; return $d }
+    if ($solo.Count) {
+        $group = @($solo | Select-Object -First ([Math]::Max(1, [int]$solo[0].Solo)))
+        $d = & $go $group $(if ($group.Count -gt 1) { "its batch failed, so $($group.Count) of its branches are tested together" } else { 'its batch failed, so each branch is tested alone' })
+        $d.Jump = $true; return $d
+    }
     if ($ReleaseNow) { return (& $go $q 'you asked to release now') }
 
     $rel = @($q | Where-Object { $_.Release })

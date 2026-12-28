@@ -152,7 +152,9 @@ function Get-DispatchProject([string]$Folder, [string]$Text) {
     $cfg = Get-DispatchConfig $root
     $r.Config = $cfg.File
     if ($cfg.Base) { $r.Base = $cfg.Base }
-    if (Test-Path -LiteralPath (Join-Path $root '.claude/scripts/work.ps1')) { $r.Work = '.claude/scripts/work.ps1' }
+    # The plugin's own pipeline, through the project's launcher; or a worker script the project keeps itself.
+    if (Test-Path -LiteralPath (Join-Path $root '.claude/pipeline.json')) { $r.Work = 'pwsh -NoProfile -File .claude/pipeline.ps1 work' }
+    elseif (Test-Path -LiteralPath (Join-Path $root '.claude/scripts/work.ps1')) { $r.Work = 'pwsh -NoProfile -File .claude/scripts/work.ps1' }
     $state = Join-Path $main $(if ($cfg.State) { $cfg.State } else { '.pipeline/state' })
     if ($cfg.State -or (Test-Path -LiteralPath $state)) { $r.State = $state }
     $md = Join-Path $root 'CLAUDE.md'
