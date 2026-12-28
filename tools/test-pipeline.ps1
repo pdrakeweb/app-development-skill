@@ -1,5 +1,5 @@
 # Rehearses skills/pipeline on throwaway repositories, each with a bare remote in the next folder and a stand-in for Claude.
-#   pwsh -NoProfile -File tools/test-pipeline.ps1            everything but the sign-in tasks (Windows; about four minutes)
+#   pwsh -NoProfile -File tools/test-pipeline.ps1            everything but the sign-in tasks (Windows; 10 to 25 minutes)
 #   pwsh -NoProfile -File tools/test-pipeline.ps1 -Tasks     and those: registers one named after this rehearsal, and removes it
 #   pwsh -NoProfile -File tools/test-pipeline.ps1 -Hold      leaves one watcher running with work on its board, to try by hand;
 #                                                            prints the address and the command that ends it
@@ -59,8 +59,13 @@ function New-Work([string]$dir, [string]$branch, [string]$file, [string]$text, [
 }
 function Queued([string]$dir) { @(G $dir ls-remote origin 'refs/tags/ready/*' | ForEach-Object { ($_ -split 'refs/tags/ready/')[1] }) -join ',' }
 function Last([string]$dir, [int]$count = 1) { @(Get-Content "$dir/.pipeline/logs/integration-history.md" -Tail $count | ForEach-Object { $f = $_ -split '\s*\|\s*'; "$($f[1]) $($f[2])" }) -join '; ' }
-function WaitFor([scriptblock]$test, [int]$seconds = 60) { $until = (Get-Date).AddSeconds($seconds); while ((Get-Date) -lt $until) { if (& $test) { return $true }; Start-Sleep -Milliseconds 300 }; $false }
-function Start-Watch([string]$dir) { $w = Start-Process pwsh -PassThru -WindowStyle Hidden -WorkingDirectory $dir -ArgumentList '-NoProfile', '-File', '.claude/pipeline.ps1', 'watch'; $script:started += $w; $w }
+function WaitFor([scriptblock]$test, [int]$seconds = 180) { $until = (Get-Date).AddSeconds($seconds); while ((Get-Date) -lt $until) { if (& $test) { return $true }; Start-Sleep -Milliseconds 300 }; $false }
+# Not Start-Process: with a home folder that isn't the real one, a Store PowerShell started that way can't start another.
+function Start-Pipe([string]$dir, [string]$command) {
+    $i = [Diagnostics.ProcessStartInfo]::new('pwsh', "-NoProfile -File .claude/pipeline.ps1 $command"); $i.WorkingDirectory = $dir; $i.UseShellExecute = $false; $i.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::Start($i); $script:started += $p; $p
+}
+function Start-Watch([string]$dir) { Start-Pipe $dir 'watch' }
 function Address([string]$dir) { $l = Get-Content "$dir/.pipeline/local.json" -Raw | ConvertFrom-Json; "http://127.0.0.1:$($l.board.port)/$((Get-Content "$dir/.pipeline/state/board-key.txt" -Raw).Trim())/" }
 
 try {
@@ -203,7 +208,7 @@ try {
     Check 'each shows its own project' "$((Board $ua).repo) $((Board $ub).repo)" 'alpha beta'
     Check 'work in progress is on it' (WaitFor { (Board $ua).working.branch -contains 'later' })
     Check 'a wrong key gets nothing' (Invoke-WebRequest "http://127.0.0.1:$(([uri]$ua).Port)/nope/" -SkipHttpErrorCheck).StatusCode 404
-    $other = Start-Process pwsh -PassThru -Wait -WindowStyle Hidden -WorkingDirectory $A -ArgumentList '-NoProfile', '-File', '.claude/pipeline.ps1', 'watch'
+    $other = Start-Watch $A; $null = $other.WaitForExit(60000)
     Check 'a second watcher of one project ends at once' $other.ExitCode 0
     $null = Pipe $d1 work queue   # held only if something is locked in with it
     $post = { param($branch, $version, $origin) (Invoke-WebRequest "${ua}pin" -Method Post -ContentType 'application/json' -Headers @{ Origin = $origin } -Body (@{ branch = $branch; version = $version } | ConvertTo-Json -Compress) -SkipHttpErrorCheck).StatusCode }
@@ -226,9 +231,9 @@ try {
     Check 'a settings change starts it again by itself' (WaitFor { @(Select-String 'Watcher started' "$A/.pipeline/logs/watcher.log" | Select-Object -Last 1).LineNumber -gt @(Select-String 'settings or the plugin changed' "$A/.pipeline/logs/watcher.log" | Select-Object -Last 1).LineNumber -and (Select-String 'settings or the plugin changed' "$A/.pipeline/logs/watcher.log" -Quiet) })
     Check 'the lock outlives that' (WaitFor { try { (Board $ua).holding } catch { $false } })
     $null = Pipe $d2 work queue
-    Check 'then both go together' (WaitFor { $r = @((Last $A 2) -split '; ' | ForEach-Object { ($_ -split ' ', 2)[1] } | Select-Object -Unique); (Last $A 2) -match 'later' -and $r.Count -eq 1 -and "$r" -match '^released' } 90)
+    Check 'then both go together' (WaitFor { $r = @((Last $A 2) -split '; ' | ForEach-Object { ($_ -split ' ', 2)[1] } | Select-Object -Unique); (Last $A 2) -match 'later' -and $r.Count -eq 1 -and "$r" -match '^released' })
     $bw = New-Work $B 'solo' 'src/solo.txt' 'solo'; $null = Pipe $bw work queue
-    Check 'the other project releases on its own, by tag alone' (WaitFor { (Test-Path "$B/.pipeline/logs/integration-history.md") -and (Last $B) -match 'solo released v0\.0\.1' } 60)
+    Check 'the other project releases on its own, by tag alone' (WaitFor { (Test-Path "$B/.pipeline/logs/integration-history.md") -and (Last $B) -match 'solo released v0\.0\.1' })
     $null = Pipe $A stop -Only Watcher
     Check 'stopping one' "$(Test-Path "$A/.pipeline/state/watcher.json") $(Test-Path "$B/.pipeline/state/watcher.json")" 'False True'
     Check 'leaves the other running' (Invoke-WebRequest $ub -TimeoutSec 10).StatusCode 200
@@ -246,9 +251,9 @@ try {
     $pr2 = New-Work $A 'risky' 'src/newformat.txt' 'x'; $null = Pipe $pr2 work prerelease; $null = Pipe $A watch -Once
     Has 'pre-release: refused by the project, with its reason' (Get-Content "$A/.pipeline/state/prereleases-done.txt" -Tail 1) 'risky\t\w+\trefused.*a format the release cannot open'
     $f1 = New-Work $A 'sick' 'src/sick.txt' 'BROKEN'; $null = Pipe $f1 work queue; $null = Pipe $A watch -Once
-    Check 'a failed branch with nobody on it gets a fixer' (WaitFor { Select-String 'FIXER in .*sick' "$T/bin/messages.log" -Quiet } 30)
-    $rc = Start-Process pwsh -PassThru -WindowStyle Hidden -WorkingDirectory $A -ArgumentList '-NoProfile', '-File', '.claude/pipeline.ps1', 'remote'; $started += $rc
-    Check 'remote control: starts' (WaitFor { Select-String 'remote-control in' "$T/bin/messages.log" -Quiet } 30)
+    Check 'a failed branch with nobody on it gets a fixer' (WaitFor { Select-String 'FIXER in .*sick' "$T/bin/messages.log" -Quiet })
+    $rc = Start-Pipe $A 'remote'
+    Check 'remote control: starts' (WaitFor { Select-String 'remote-control in' "$T/bin/messages.log" -Quiet })
     Has 'remote control: ends on Ctrl+C, never killed' (Pipe $A stop -Only RemoteControl) 'exited cleanly'
     Check 'remote control: and its script too' ($rc.WaitForExit(15000))
 

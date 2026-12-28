@@ -178,4 +178,5 @@ function Get-NotReadyReason($Pipe) {
 
 # Where Claude Code notes its running sessions, one <pid>.json each.
 function Get-SessionsFolder { Join-Path $(if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }) 'sessions' }
-function Get-DesktopShortcut($Pipe) { Join-Path ([Environment]::GetFolderPath('Desktop')) "$($Pipe.Name) release dashboard.url" }
+# Nothing on an account without a desktop (a service's).
+function Get-DesktopShortcut($Pipe) { $d = [Environment]::GetFolderPath('Desktop'); if ($d) { Join-Path $d "$($Pipe.Name) release dashboard.url" } }

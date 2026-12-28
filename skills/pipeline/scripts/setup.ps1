@@ -68,7 +68,7 @@ if ($Uninstall) {
         Push-Location $root
         try { & (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot 'install-autostart.ps1') -Off | ForEach-Object { "  $_" } } finally { Pop-Location }
         if (Get-Process -Id ([int](Read-Map (Join-Path $pipe.State 'watcher.json')).pid) -ErrorAction SilentlyContinue | Where-Object { $_.Id }) { 'The watcher is still running (an integration?). Nothing removed: run this again when it has ended.'; exit 1 }
-        $desk = Get-DesktopShortcut $pipe; if ($pipe.Settings.board.desktop -and (Test-Path -LiteralPath $desk)) { Remove-Item -LiteralPath $desk }
+        $desk = Get-DesktopShortcut $pipe; if ($desk -and $pipe.Settings.board.desktop -and (Test-Path -LiteralPath $desk)) { Remove-Item -LiteralPath $desk }
         $map = Read-Map $ports; if ($map.ContainsKey($pipe.Key)) { $map.Remove($pipe.Key); Save-Json $ports $map }
     }
     foreach ($f in $settingsFile, $launcher) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f } }

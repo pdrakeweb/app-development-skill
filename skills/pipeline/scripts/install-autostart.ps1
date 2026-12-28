@@ -25,7 +25,9 @@ if (-not $On) {
     exit 0
 }
 if (-not (Test-Path $Pipe.Launcher)) { throw "Missing $($Pipe.Launcher): run setup first." }
-$pwsh = (Get-Process -Id $PID).Path
+# The name on PATH, not this process's own file: a PowerShell from the Store runs from a folder with its version in the name,
+# which is gone after its next update.
+$pwsh = (Get-Command pwsh).Source
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 foreach ($name in $both.Keys) {
     if ($both[$name] -eq 'remote' -and -not $Pipe.Settings.watcher.remoteControl) { continue }
