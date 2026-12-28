@@ -84,7 +84,7 @@ if ($result) {
     $null = Must push $remote $trunk; Write-Report $b 'suite' "yes, merge $($b.Merge)" $failed
     Say $b.Branch 'reverted' $failed; Stop-Here
 }
-if ($release) { $null = Must tag -a "v$name" -m "v$name ($($level[0])): integrates $names."; $null = Must push $remote $trunk "v$name" } else { $null = Must push $remote $trunk }
+if ($release) { $null = Must tag -a "v$name" -m "v$name ($($level[0])): integrates $names."; $null = Must push --atomic $remote $trunk "v$name" } else { $null = Must push $remote $trunk }
 foreach ($b in $merged) { P dequeue $b.Branch $b.Sha | Out-Null; $b.Gone = "$(P remove-worktree $b.Branch)" }
 if ($release) { P artifacts $name | Out-Null; foreach ($b in $merged) { Say $b.Branch "released v$name" "$($level[0]); $($b.Gone)" } }
 else { foreach ($b in $merged) { Say $b.Branch 'merged (no release)' $b.Gone } }

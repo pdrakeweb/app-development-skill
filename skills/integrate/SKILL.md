@@ -209,10 +209,12 @@ later run. Outcome `reverted` and stop, or `rejected (conflict)` and back to ste
 
    ```bash
    git tag -a "v$NAME" -m "v$NAME ($LEVEL): integrates $BRANCHES. Passed: <the checks in PLAN.txt>."
-   git push REMOTE TRUNK "v$NAME"
+   git push --atomic REMOTE TRUNK "v$NAME"
    ```
 
-   Otherwise just `git push REMOTE TRUNK`. Then dequeue each branch in `MERGED` (step 5c).
+   Otherwise just `git push REMOTE TRUNK`. **Refused** because the trunk moved on the remote while you tested: what you tested
+   isn't what would ship. Delete the local tag (`git tag -d "v$NAME"`), `git reset --keep "$BATCH_BASE"`, leave the ready tags,
+   outcome `infra`, and stop: the next run starts from the new trunk. Never force. Once pushed, dequeue each branch in `MERGED` (step 5c).
 2. **Remove each merged worktree and branch:** `$PIPE remove-worktree "$BRANCH"`. It leaves both alone while a live Claude
    session is open there, since removing a session's folder from under it breaks that session, and it never forces. Put the line
    it prints in that branch's detail. Never remove a worktree any other way.
