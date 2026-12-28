@@ -80,7 +80,7 @@ try {
         Check 'suite: and its name is written down' (Get-Content "$T/s/FAILED.txt")[0] 'step: sign'
     }
     . (Join-Path $S 'run-bounded.ps1')
-    foreach ($c in @(@('exit 3', 3), @('no-such-command-here', 1), @('cmd /c exit 4 && cmd /c exit 0', 4), @('cmd /c exit 0 && cmd /c exit 0', 0), @("throw 'x'", 1))) { Check "a command line: $($c[0])" (Invoke-CommandLine $c[0] $T "$T/c.log" 1) $c[1] }
+    foreach ($c in @(@('exit 3', 3), @('no-such-command-here', 1), @('pwsh -NoProfile -Command "exit 4" && pwsh -NoProfile -Command "exit 0"', 4), @('pwsh -NoProfile -Command "exit 0" && pwsh -NoProfile -Command "exit 0"', 0), @("throw 'x'", 1))) { Check "a command line: $($c[0])" (Invoke-CommandLine $c[0] $T "$T/c.log" 1) $c[1] }
     Check 'a command that hangs is stopped' (Invoke-CommandLine 'Start-Sleep 60' $T "$T/c.log" 0.05) 124
 
     function Trailer { $o = & pwsh -NoProfile -File "$S/trailers.ps1" -From $start -Ready HEAD; "$LASTEXITCODE $("$o" -replace ':.*')" }

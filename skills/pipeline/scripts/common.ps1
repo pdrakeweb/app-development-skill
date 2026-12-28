@@ -118,7 +118,7 @@ function Get-KitFolder($Pipe) {
     if ([IO.Path]::IsPathRooted($k)) { if (Test-Path $k) { return $k }; throw "The kit folder $k isn't there." }
     $near = Join-Path $Pipe.Home "../../$k/pipeline"
     if (Test-Path $near) { return [IO.Path]::GetFullPath($near) }
-    $record = Join-Path $HOME '.claude/plugins/installed_plugins.json'
+    $record = Join-Path $(if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }) 'plugins/installed_plugins.json'
     if (Test-Path $record) {
         foreach ($e in @((Read-Json $record).plugins.Values | ForEach-Object { $_ } | Sort-Object { "$($_.lastUpdated)" } -Descending)) {
             $d = Join-Path "$($e.installPath)" "skills/$k/pipeline"; if ($e.installPath -and (Test-Path $d)) { return $d }
