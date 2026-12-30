@@ -1,6 +1,6 @@
 # What this project has turned on, what's running, and what's queued. Changes nothing.
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'common.ps1')
+. (Join-Path $PSScriptRoot 'common.ps1'); . (Join-Path $PSScriptRoot 'suite-map.ps1')
 $Pipe = Get-Pipeline; $s = $Pipe.Settings; $on = { param($x) if ($x) { 'on' } else { 'off' } }
 "$($Pipe.Name)  ($($Pipe.Root))"
 "parts:        $(@($s.parts) -join ', ')"
@@ -10,6 +10,7 @@ $Pipe = Get-Pipeline; $s = $Pipe.Settings; $on = { param($x) if ($x) { 'on' } el
 "checks:       $(if (@($s.suite.checks).Count) { @($s.suite.checks | ForEach-Object { $_.name }) -join ', ' } else { 'the tests' })"
 "releases:     $(& $on $s.release.enabled)   uploads: $(& $on $s.drive.enabled)   pre-releases: $(& $on $s.prerelease.enabled)"
 "latest:       $(if ($t = Get-LatestTag $Pipe) { $t } else { 'no release yet' })"
+if (@($s.suite.checks | Where-Object { $_.layer }).Count) { "device tests: $(Get-SuperLast $Pipe)$(if (Test-Path (Get-SuperAsked $Pipe)) { '; asked for on the next release' })" }
 if (@($s.parts) -contains 'watcher') {
     $w = Read-Map (Join-Path $Pipe.State 'watcher.json')
     $found = if ($w.pid) { Get-Process -Id ([int]$w.pid) -ErrorAction SilentlyContinue }

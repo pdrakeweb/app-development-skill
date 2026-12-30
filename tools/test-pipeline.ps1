@@ -49,6 +49,8 @@ function New-Project([string]$name) {
     'version=0.1.0' | Set-Content "$dir/version.txt"; "# $name" | Set-Content "$dir/CLAUDE.md"; 'one' | Set-Content "$dir/src/a.txt"; "node_modules/" | Set-Content "$dir/.gitignore"
     'if (Select-String -Path src/* -Pattern BROKEN -Quiet) { Write-Host "FAIL: src has BROKEN in it"; exit 1 }; Write-Host "3 tests passed"' | Set-Content "$dir/tools/test.ps1"
     'if (Test-Path ../device-down) { Write-Host "no device"; exit 2 }; Write-Host "device ok"' | Set-Content "$dir/tools/device.ps1"
+    # A device test that says when the computer gave its devices too little.
+    'if (Test-Path ../starved) { "the devices waited 60% of the time" | Set-Content $env:PIPELINE_BUSY; exit 2 }; Set-Content "$env:PIPELINE_LOGS/$($args[0]).txt" "$env:PIPELINE_LEVEL $env:PIPELINE_VERSION $env:PIPELINE_PREVIOUS"' | Set-Content "$dir/tools/walk.ps1"
     $null = G $dir add -A; $null = G $dir commit -m 'Start'; $null = G $dir push -u origin main
     $dir
 }
@@ -91,12 +93,15 @@ try {
         $s.suite = @{ checks = @(@{ name = 'tests'; run = 'pwsh -NoProfile -File tools/test.ps1' },
                 @{ name = 'build'; on = 'release'; run = '$null = mkdir -Force dist && Copy-Item version.txt dist/app.txt' },
                 @{ name = 'device'; run = 'pwsh -NoProfile -File tools/device.ps1'; infra = @(2) },
-                @{ name = 'journey'; levels = @('minor', 'major'); run = 'Set-Content "$env:PIPELINE_LOGS/journey.txt" "$env:PIPELINE_LEVEL $env:PIPELINE_VERSION $env:PIPELINE_PREVIOUS"' })
-            rules = @(@{ match = '^src/'; checks = @('tests', 'build', 'device', 'journey'); app = $true }, @{ match = '^tools/'; checks = @('tests'); app = $false }) }
+                @{ name = 'journey'; layer = 'core'; run = 'pwsh -NoProfile -File tools/walk.ps1 journey'; infra = @(2) },
+                @{ name = 'sync'; layer = 'feature'; run = 'pwsh -NoProfile -File tools/walk.ps1 sync'; infra = @(2) },
+                @{ name = 'backup'; layer = 'feature'; run = 'pwsh -NoProfile -File tools/walk.ps1 backup'; infra = @(2) },
+                @{ name = 'old-os'; layer = 'super'; run = 'pwsh -NoProfile -File tools/walk.ps1 old-os'; infra = @(2) })
+            rules = @(@{ match = '^src/sync'; checks = @('tests', 'build', 'device'); suites = @('sync'); app = $true; why = 'sync' }, @{ match = '^src/'; checks = @('tests', 'build', 'device'); suites = @(); app = $true }, @{ match = '^tools/'; checks = @('tests'); app = $false }) }
         $s.levels = @{ minor = @(@{ match = '^src/format'; why = 'the stored format' }) }
         $s.trailers = @(@{ paths = @('src/prompt.txt'); trailer = 'Prompt-check'; why = 'the prompt changed' })
         $s.release.artifacts = @(@{ from = 'dist/app.txt'; as = 'alpha-{version}.txt'; upload = $true })
-        $s.watcher = @{ poll = 2; fixers = 0 }
+        $s.watcher = @{ poll = 2; fixers = 0; busyAt = 100 }   # over 100% is never: this computer's real load decides nothing here
     } 'Settings'
     $local = "$A/.pipeline/local.json"; $j = Get-Content $local -Raw | ConvertFrom-Json -AsHashtable; $j.watcher = @{ claude = "$T/bin/claude.exe" }; $j | ConvertTo-Json -Depth 5 | Set-Content $local
     '/dist/' | Add-Content "$A/.git/info/exclude"
@@ -179,6 +184,31 @@ try {
     $wf = New-Work $A 'format' 'src/format.txt' 'v2'; $null = Pipe $wf work queue; $null = Pipe $A watch -Once
     Has 'a rule makes a minor release' (Last $A) 'format released v0\.2\.0'
     Has 'which runs the long suite, last, with the release before it' (Get-Content (Get-ChildItem "$A/.pipeline/logs" -Recurse -Filter journey.txt | Select-Object -Last 1)) 'minor 0\.2\.0 .*v0\.1\.\d+$'
+
+    # ---- the device tests a release runs, and a computer too busy for them ----
+    $line = { Get-Content "$A/.pipeline/logs/integration-history.md" -Tail 1 }
+    $newest = { param($name) Get-Content (Get-ChildItem "$A/.pipeline/logs" -Recurse -Filter $name | Sort-Object LastWriteTime | Select-Object -Last 1) }
+    $wy = New-Work $A 'syncing' 'src/sync.txt' 'sync'; $null = Pipe $wy work queue; $null = Pipe $A watch -Once
+    Has 'device tests: a changed file chooses its suite, and makes it a minor' (& $line) 'syncing \| released v0\.3\.0 \| minor; passed: the core test, and the suites sync;'
+    Has 'device tests: and the report says what was not tested' (& $newest 'TESTS.txt') 'NOT TESTED: backup, old-os'
+    $wu = New-Work $A 'wallet' 'wallet.txt' 'a new area'; $null = Pipe $wu work queue; $null = Pipe $A watch -Once
+    Has 'device tests: a path with no rule runs everything' (& $line) 'wallet \| released v0\.4\.0 \| minor; passed: the super-suite;'
+    Has 'device tests: and is named' (& $newest 'TESTS.txt') 'why: no rule in \.claude/pipeline\.json for wallet\.txt'
+    Has 'device tests: when everything last passed' (Pipe $A status) 'the super-suite last passed on v0\.4\.0, today'
+    New-Item "$T/starved" | Out-Null; $ws = New-Work $A 'slow' 'src/sync2.txt' 'slow'; $null = Pipe $ws work queue; $trunk = "$(G $A rev-parse origin/main)"
+    $runs = { @(Select-String '\| slow \| infra' "$A/.pipeline/logs/integration-history.md").Count }
+    $null = Pipe $A watch -Once
+    Has "a starved test: the machine's fault, with the reason" (& $line) 'slow \| infra \| .*the devices waited 60% of the time'
+    Edit-Settings $A { param($s) $s.watcher.busyAt = -1 } 'Always busy'; $trunk = "$(G $A rev-parse origin/main)"
+    $null = Pipe $A watch -Once; $null = Pipe $A watch -Once
+    Check 'a starved test: the next run waits while the computer is busy' (& $runs) 1
+    $null = Pipe $A work release-now; $null = Pipe $A watch -Once; Check 'a starved test: "release now" does not' (& $runs) 2
+    Edit-Settings $A { param($s) $s.watcher.busyAt = 100 } 'Calm'; $trunk = "$(G $A rev-parse origin/main)"
+    $null = Pipe $A watch -Once; Check 'a starved test: one calm look is not enough' (& $runs) 2
+    $null = Pipe $A watch -Once; Check 'a starved test: two are, and it runs again past the usual two tries' (& $runs) 3
+    Check 'a starved test: nothing is reverted, and the branch gets no report' "$(Queued $A) $(G $A rev-parse origin/main) $(G $A ls-tree --name-only origin/slow INTEGRATION_FAILURE.md)$(G $A log --format=%s --grep='Revert .Integrate slow' main)" "slow $trunk "
+    Remove-Item "$T/starved"; $null = Pipe $A watch -Once; $null = Pipe $A watch -Once
+    Has 'a starved test: released, once the computer has room' (& $line) 'slow \| released v0\.5\.0'
 
     # ---- guards ----
     $wz = New-Work $A 'zed' 'src/zed.txt' 'zed'; $null = Pipe $wz work queue

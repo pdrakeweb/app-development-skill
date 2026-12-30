@@ -132,8 +132,8 @@ releases on.
   `FILE` is `-` when the project keeps its version only in its tags: then there's nothing to commit. The commit is **local
   and unpushed**; every failure path below drops it.
 
-It runs only the checks the change can affect, and the long suites the project keeps for a minor or major release after
-those. Run it in the background if your tool would time out, and wait for it to finish. Never pass `-Full` yourself.
+It runs only the checks the change can affect, then the device tests this release needs. `$LOGS/suite/TESTS.txt` says which, why,
+and what is not tested. The script chooses: never add one or leave one out. Run it in the background if your tool would time out, and wait for it to finish. Never pass `-Full` yourself.
 
 - **exit 0:** step 6.
 - **exit 1, and `MERGED` has one branch:** that change failed. If you committed a version, first drop it with
@@ -142,7 +142,9 @@ those. Run it in the background if your tool would time out, and wait for it to 
   `git reset --keep "$BATCH_BASE"` and leave every ready tag in place. Give each branch in `MERGED` the outcome `split`, with
   the failed step and test as the detail. Stop. The watcher sends them again in halves, down to one, so the branches that pass
   still share a release.
-- **exit 2, the machine's fault** (a device didn't start, a signing key is missing, a guard tripped): not the features' fault.
+- **exit 2, the machine's fault** (a device didn't start or got too little of the computer, a signing key is missing, a guard
+  tripped): not the features' fault, so nothing is reverted and nobody is sent a report. Don't run it again yourself: the watcher
+  does, and first waits for a calmer computer when that was the trouble.
   `git reset --keep "$BATCH_BASE"`, leave the ready tags so they're retried, outcome `infra` for each with
   `$LOGS/suite/FAILED.txt` as the detail. Stop.
 
@@ -208,18 +210,25 @@ later run. Outcome `reverted` and stop, or `rejected (conflict)` and back to ste
 1. **Push, then dequeue.** For a release, tag the tested commit and push it with the tag:
 
    ```bash
-   git tag -a "v$NAME" -m "v$NAME ($LEVEL): integrates $BRANCHES. Passed: <the checks in PLAN.txt>."
+   git tag -a "v$NAME" -m "v$NAME ($LEVEL): integrates $BRANCHES. Passed: <the checks in PLAN.txt>, <the 'passed:' line of TESTS.txt>."
    git push --atomic REMOTE TRUNK "v$NAME"
    ```
 
    Otherwise just `git push REMOTE TRUNK`. **Refused** because the trunk moved on the remote while you tested: what you tested
    isn't what would ship. Delete the local tag (`git tag -d "v$NAME"`), `git reset --keep "$BATCH_BASE"`, leave the ready tags,
-   outcome `infra`, and stop: the next run starts from the new trunk. Never force. Once pushed, dequeue each branch in `MERGED` (step 5c).
+   outcome `infra`, and stop: the next run starts from the new trunk. Never force. Once pushed, dequeue each branch in `MERGED` (step 5c). For a release, then
+   `$PIPE tests -Passed -LogDir "$LOGS/suite"`: it records a super-suite that passed, and does nothing for anything less.
 2. **Remove each merged worktree and branch:** `$PIPE remove-worktree "$BRANCH"`. It leaves both alone while a live Claude
    session is open there, since removing a session's folder from under it breaks that session, and it never forces. Put the line
    it prints in that branch's detail. Never remove a worktree any other way.
    - **Not a release? Stop here.** Outcome `merged (no release)`, with the checks (or "docs only") first in the detail.
 3. **Keep the files:** `$PIPE artifacts "$NAME"` copies what the checks built. Never build them again: a second build isn't
    the one that was tested. Don't upload them either: the watcher does, when the project has uploads on.
-4. Outcome `released v$NAME` for each branch in `MERGED`. Report the version, its level and the reasons, the branches, the
-   files' paths, and anything still owed before people get it (what no check here covers, each `owed` line from step 3). Stop.
+4. Outcome `released v$NAME` for each branch in `MERGED`, with the level and the `passed:` line of `TESTS.txt` in the detail.
+   Report the version, its level and the reasons, the branches, the files' paths, and:
+   - **the device tests:** the `passed:`, `why:` and `NOT TESTED:` lines of `TESTS.txt`, as they are. **Say "super-suite" or "full
+     journey" only when `passed:` says the super-suite.** A path with no rule is named there: ask for a rule for it.
+   - **when all of it last passed:** what `$PIPE tests -Last` prints. Leave both out when there's no `TESTS.txt`.
+   - **anything still owed** before people get it: what no check here covers, and each `owed` line from step 3.
+
+   Stop.

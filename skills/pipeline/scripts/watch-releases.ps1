@@ -11,7 +11,8 @@
 #   holding the queue for it against starting now, using how long runs really take. A batch that fails is undone and tested
 #   again in halves, down to one branch.
 # - If the same commit is still queued after watcher.attempts runs (Claude crashed, or stopped on "infra"), it's left out
-#   until the worker pushes a new commit, so a stuck branch can't burn tokens in a loop or block the others.
+#   until the worker pushes a new commit, so a stuck branch can't burn tokens in a loop or block the others. A run whose tests
+#   got too little of this computer doesn't count, three times at most, and the next waits for a calmer one (busy.ps1).
 # - Off until the project turns them on: releases (release.enabled), uploads to Google Drive (drive.enabled) and
 #   pre-releases (prerelease.enabled).
 # Logs: .pipeline/logs/watcher.log, one claude-<time>.log per run, and integration-history.md.
@@ -231,6 +232,9 @@ $pinsFile = Join-Path $state 'release-pins.json'          # branch -> its releas
 $pinRequests = Join-Path $state 'pin-requests'            # what the dashboard asks, one file each, until the watcher reads it
 $null = New-Item -ItemType Directory -Force $pinRequests
 $releaseNowFile = Join-Path $state 'release-now'
+$busyFile = Join-Path $state 'busy.json'                # the last run's tests got too little of this computer
+$busyTriesFile = Join-Path $state 'busy-tries.json'     # ready commit -> how many such runs it has had
+. (Join-Path $PSScriptRoot 'busy.ps1'); . (Join-Path $PSScriptRoot 'suite-map.ps1')
 
 # Past releases for the time estimates (Get-RunModel, Get-RunLength), with when each step of the suite ended.
 function Get-PastRuns {
@@ -243,7 +247,7 @@ function Get-PastRuns {
 # What one release costs right now, with one branch in it.
 function Get-CycleMinutes { [Math]::Round((Get-RunModel @(Get-PastRuns)).One, 1) }
 # The steps every release has, in order.
-$StepNames = @($Pipe.Settings.suite.checks | Where-Object { $_ -and $_.on -ne 'merge' } | Sort-Object { [bool]$_.levels } -Stable | ForEach-Object { $_.name })
+$StepNames = @($Pipe.Settings.suite.checks | Where-Object { $_ -and $_.on -ne 'merge' } | Where-Object { -not $_.in } | Sort-Object { Get-LayerRank $_ } -Stable | ForEach-Object { $_.name })
 # When each step of the run that began at $start (UTC) ended, in minutes, from its logs. The newest log of a run under way
 # is a step that may not have ended, so it's left out.
 function Get-RunSteps([datetime]$start, [switch]$Finished) {
@@ -404,10 +408,10 @@ function Update-View($refs) {
     $now = (Get-Date).ToUniversalTime()
     $queue = @($refs | Where-Object { $_ } | ForEach-Object { $_.Branch = $_.Ref -replace '^ready/', ''; $_.Key = "$($_.Ref)@$($_.Sha)"; $_ })
     $keys = @($queue | ForEach-Object { $_.Key })
-    $seen = Read-Map $seenFile; $solo = Read-Map $soloFile; $attempts = Get-Attempts
-    foreach ($map in $seen, $solo, $attempts) { foreach ($k in @($map.Keys)) { if ($keys -notcontains $k) { $map.Remove($k) } } }   # left the queue
+    $seen = Read-Map $seenFile; $solo = Read-Map $soloFile; $attempts = Get-Attempts; $free = Read-Map $busyTriesFile
+    foreach ($map in $seen, $solo, $attempts, $free) { foreach ($k in @($map.Keys)) { if ($keys -notcontains $k) { $map.Remove($k) } } }   # left the queue
     foreach ($k in $keys) { if (-not $seen[$k]) { $seen[$k] = $now.ToString('o') } }
-    $seen | ConvertTo-Json | Set-Content $seenFile; $solo | ConvertTo-Json | Set-Content $soloFile; $attempts | ConvertTo-Json | Set-Content $attemptsFile
+    $seen | ConvertTo-Json | Set-Content $seenFile; $solo | ConvertTo-Json | Set-Content $soloFile; $attempts | ConvertTo-Json | Set-Content $attemptsFile; $free | ConvertTo-Json | Set-Content $busyTriesFile
     $work = Sync-Work $queue $seen
     foreach ($q in $queue) {
         $e = $work.Queued[$q.Branch]
@@ -602,6 +606,8 @@ try {
             $able = @($queue | Where-Object { $_.Tries -lt $MaxAttempts })
 
             $notReady = if ($able.Count -gt 0) { Get-NotReadyReason $Pipe }
+            # The owner's "release now" doesn't wait for a calmer computer.
+            if ($able.Count -and -not $notReady -and -not (Test-Path $releaseNowFile)) { $notReady = Get-BusyHold $busyFile { Test-ComputerBusy ([double]$Watch.busyAt) ([double]$Watch.roomGb) } }
             if ($notReady) {
                 if ($notReady -ne $lastNotReady) { Log "WAITING: $($able.Count) queued, but $notReady. Claude won't run until that's fixed." }
             } elseif ($lastNotReady) { Log 'Ready again.' }
@@ -694,6 +700,14 @@ try {
                             if ($q.Last.Outcome -eq 'split' -and $batch.Count -gt 1) { $isSplit = $true; $solo[$q.Key] = [int][Math]::Ceiling($batch.Count / 2); $attempts.Remove($q.Key) }
                         }
                         $titles | ConvertTo-Json | Set-Content $titlesFile -Encoding utf8
+                        # A run that got too little of this computer isn't an attempt.
+                        if (Test-BusyMark $busyFile $began) {
+                            $free = Read-Map $busyTriesFile
+                            foreach ($q in ($batch | Where-Object { $_.Last })) {
+                                if (Test-FreeRetry $free $q.Key $q.Last.Outcome $true) { $attempts[$q.Key] = $q.Tries; Log "PLAN: $($q.Key) got too little of this computer, so that run doesn't count. It runs again once the computer is calmer." }
+                            }
+                            $free | ConvertTo-Json | Set-Content $busyTriesFile; $attempts | ConvertTo-Json | Set-Content $attemptsFile
+                        }
                         if ($isSplit) {
                             $solo | ConvertTo-Json | Set-Content $soloFile; $attempts | ConvertTo-Json | Set-Content $attemptsFile
                             Log 'PLAN: the batch failed together, so nothing was merged. Testing it again in halves.'

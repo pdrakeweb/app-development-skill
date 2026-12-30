@@ -34,7 +34,7 @@ Off in every part until the project turns it on: releases, uploads, pre-releases
 3. Show them what it prints, in short: the four files, and what stays off. Make the change with `-Apply` once they agree. Their
    request to set it up is agreement when nothing in the preview would surprise them.
 4. For `integrate` and up, fill in the checks with them (`references/settings.md`): which command tests what, which paths need
-   it, what makes a release a minor or a major one, what must never be merged by a machine. A project with only a test command
+   it, which device tests a release needs, what makes it a minor or a major one, what must never be merged by a machine. A project with only a test command
    works too: it runs for every change that isn't a document.
 5. Try the plan on real history before trusting it:
    `pwsh -NoProfile -File .claude/pipeline.ps1 suite -LogDir .pipeline/logs/try -Base <an old commit> -Head <a later one> -PlanOnly`.
@@ -56,6 +56,7 @@ start it; you don't, unless they ask.
 | Stop it | `stop`. It waits for a running integration. Never end the process or its task by hand |
 | Start at sign-in, or don't | `autostart -On`, `autostart -Off`. `autostart` alone says what's registered |
 | Release what's queued now | `work release-now` |
+| Run every test on the next release | `work super`; `work super -Off` takes it back. `tests -Last` says when all of it last passed |
 | Turn on releases | Set `release.enabled` to `true` in `.claude/pipeline.json`, on their word, and commit it. The watcher picks it up |
 | Give the watcher a sign-in that lasts | `token`. **They run it,** in their own terminal: it opens a browser and asks for a paste. You never see, ask for or handle the token |
 | Upload releases to Google Drive | `drive connect`, then `drive folders`. **They run both.** Then `drive.enabled` |
@@ -79,6 +80,8 @@ the sign-in tasks, the launcher, the settings and the marked blocks. It keeps ev
 
 - **"Can't start: ..." on the dashboard:** the main checkout has uncommitted changes, is on another branch, or a guard is
   tripped. Fix that; the watcher goes on by itself.
+- **"The last run got too little of this computer":** nothing is wrong with the change. It runs again by itself once the computer is
+  calmer, or at once with `work release-now`. See what is using it: another project's build, devices left running, a game.
 - **A branch stays queued and is left out:** its run ended twice without an answer. Read the newest `.pipeline/logs/claude-*.log`,
   then queue a new commit or delete its tag.
 - **The dashboard doesn't answer:** `status` says whether the watcher runs. `watcher.log` says if another program has the port

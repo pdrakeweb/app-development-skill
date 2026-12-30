@@ -8,6 +8,8 @@ $S = Join-Path (Split-Path $PSScriptRoot -Parent) 'skills/pipeline/scripts'
 $script:bad = 0
 function Check([string]$name, $got, $want = $true) { if ("$got" -eq "$want") { Write-Host "ok    $name" } else { $script:bad++; Write-Host "FAIL  $name`: got '$got', want '$want'" } }
 
+function Has2([string]$name, $text, [string]$pattern) { Check $name $(if ("$($text -join "`n")" -match $pattern) { 'yes' } else { "$text" }) 'yes' }
+
 # ---- settings ----
 $d = Get-DefaultSettings
 Check 'the defaults are valid' @(Test-Settings $d).Count 0
@@ -21,6 +23,16 @@ Check 'an unknown name' (Bad @{ realease = 1 }) "'realease' is not a setting"
 Check 'an unknown name in a table' (Bad @{ watcher = @{ pol = 1 } }) "'watcher.pol' is not a setting"
 Check 'a rule for a check that is not there' (Bad @{ suite = @{ rules = @(@{ match = 'x'; checks = @('nope') }) } }) "suite rule 'x' names a check that isn't there: nope"
 Check 'a broken pattern' ((Bad @{ suite = @{ rules = @(@{ match = '(' }) } }) -match 'not a valid pattern')
+function BadSuite($checks, $rules = @()) { Bad @{ suite = @{ checks = @($checks); rules = @($rules) } } }
+$core = @{ name = 'walk'; run = 'x'; layer = 'core' }; $sync = @{ name = 'sync'; run = 'x'; layer = 'feature' }; $unit = @{ name = 'unit'; run = 'x' }
+Check 'layers: a good set' (BadSuite @($unit, $core, $sync, @{ name = 'backup'; layer = 'feature'; in = 'walk' }) @(@{ match = 'x'; checks = @('unit'); suites = @('sync', 'backup'); app = $true }, @{ match = 'y'; suites = 'all'; app = $true })) ''
+Check 'layers: a layer that is none' ((BadSuite @(@{ name = 'a'; run = 'x'; layer = 'deep' })) -match 'layer is core, feature or super')
+Check 'layers: a rule for a suite that is not there' (BadSuite $sync @{ match = 'x'; suites = @('snyc'); app = $true }) "suite rule 'x' names a feature suite that isn't there: snyc"
+Check 'layers: a rule for the app must say its suites' ((BadSuite $sync @{ match = 'x'; app = $true }) -match 'must say its suites')
+Check 'layers: a device test is not a plain check' ((BadSuite $core @{ match = 'x'; checks = @('walk') }) -match 'goes by suites, not checks')
+Check 'layers: a part of a check that is not a core one' ((BadSuite @($unit, @{ name = 'b'; layer = 'feature'; in = 'unit' })) -match 'names a core check')
+Check 'a typo in a check' (BadSuite @{ name = 'a'; run = 'x'; levels = @('minor') }) "check 'a': 'levels' is not a setting"
+Check 'a typo in a rule' (BadSuite $unit @{ match = 'x'; chekcs = @('unit') }) "suite rule 'x': 'chekcs' is not a setting"
 Check 'a watcher with no coordinator' (Bad @{ parts = @('worker', 'watcher') }) 'the watcher needs the integrate part'
 
 # ---- versions ----
@@ -36,8 +48,8 @@ try {
     $null = G init -b main
     @{ parts = @('worker', 'integrate'); version = @{ file = 'v.json'; pattern = '^\s*"version"\s*:\s*"{version}"'; code = '^\s*"build"\s*:\s*{code}' }
         release = @{ enabled = $true }; trailers = @(@{ paths = @('src/ai'); trailer = 'Sim'; why = 'it changes the prompt'; pass = '^(full|short|not needed)'; owed = '^short' })
-        suite = @{ checks = @(@{ name = 'unit'; run = 'exit 0' }, @{ name = 'lint'; run = 'exit 0'; always = $true }, @{ name = 'sign'; run = 'exit 7'; on = 'release'; infra = 'any' }, @{ name = 'long'; run = 'exit 0'; levels = @('major') })
-            rules = @(@{ match = '^src/.*\.md$'; checks = @('unit'); app = $true }, @{ match = '^src/'; checks = @('unit', 'sign', 'long'); app = $true }, @{ match = '^test/'; checks = @('unit'); app = $false }) }
+        suite = @{ checks = @(@{ name = 'unit'; run = 'exit 0' }, @{ name = 'lint'; run = 'exit 0'; always = $true }, @{ name = 'sign'; run = 'exit 7'; on = 'release'; infra = 'any' }, @{ name = 'long'; run = 'exit 0'; layer = 'super' })
+            rules = @(@{ match = '^src/.*\.md$'; checks = @('unit'); app = $true }, @{ match = '^src/'; checks = @('unit', 'sign'); app = $true }, @{ match = '^test/'; checks = @('unit'); app = $false }) }
         levels = @{ major = @(@{ match = '^src/wire'; lines = '^[-+].*VERSION'; why = 'the wire format' }); minor = @(@{ match = '^data/'; added = $true; why = 'a data format' }, @{ match = '^src/lang/'; count = 2; why = 'two languages' })
             screens = '^src/ui/.*'; lines = 100; files = 5; cadence = 10 }
     } | ConvertTo-Json -Depth 8 | Set-Content .claude/pipeline.json
@@ -73,7 +85,7 @@ try {
     With @{ 'docs/x.html' = '1'; 'README.md' = '1' } { Check 'plan: documents run nothing' (Plan) 'checks: none / no' }
     With @{ 'src/prompt.md' = '1' } { Check 'plan: a document the app reads is the app' (Plan) 'checks: unit, lint / yes' }
     With @{ 'test/x.txt' = '1' } { Check 'plan: tests only, and the check that always runs' (Plan) 'checks: unit, lint / no' }
-    With @{ 'brand/new.txt' = '1' } { Check 'plan: an unknown path runs everything' (Plan) 'checks: unit, lint, sign, long / yes' }
+    With @{ 'brand/new.txt' = '1' } { Check 'plan: an unknown path runs everything' (Plan) 'checks: unit, lint, sign / yes' }
     With @{ 'src/b.txt' = '1' } {
         & pwsh -NoProfile -File "$S/integration-suite.ps1" -LogDir "$T/s" -Base $start | Out-Null; Check 'suite: a check only for releases is left out' $LASTEXITCODE 0
         & pwsh -NoProfile -File "$S/integration-suite.ps1" -LogDir "$T/s" -Base $start -Release -Level point | Out-Null; Check "suite: a check that is always the machine's fault" $LASTEXITCODE 2
@@ -82,6 +94,88 @@ try {
     . (Join-Path $S 'run-bounded.ps1')
     foreach ($c in @(@('exit 3', 3), @('no-such-command-here', 1), @('pwsh -NoProfile -Command "exit 4" && pwsh -NoProfile -Command "exit 0"', 4), @('pwsh -NoProfile -Command "exit 0" && pwsh -NoProfile -Command "exit 0"', 0), @("throw 'x'", 1))) { Check "a command line: $($c[0])" (Invoke-CommandLine $c[0] $T "$T/c.log" 1) $c[1] }
     Check 'a command that hangs is stopped' (Invoke-CommandLine 'Start-Sleep 60' $T "$T/c.log" 0.05) 124
+
+    # ---- the device tests: which release runs which ----
+    New-Item -ItemType Directory -Force "$T/l/.claude", "$T/l/src/sync", "$T/l/src/state" | Out-Null; Push-Location "$T/l"
+    try {
+        $walk = "Add-Content '$T/ran.txt' `"core `$env:PIPELINE_TESTS [`$env:PIPELINE_SUITES]`""
+        $app = { param($match, $suites, $why, $hand) $r = @{ match = $match; checks = @('unit'); suites = $suites; app = $true; why = $why }; if ($hand) { $r.byHand = $hand }; $r }
+        @{ parts = @('worker', 'integrate', 'watcher'); release = @{ enabled = $true }
+            suite = @{ checks = @(@{ name = 'big'; layer = 'super'; run = "Add-Content '$T/ran.txt' big" }, @{ name = 'sync'; layer = 'feature'; run = "Add-Content '$T/ran.txt' sync" },
+                    @{ name = 'photos'; layer = 'feature'; in = 'walk' }, @{ name = 'walk'; layer = 'core'; run = $walk; infra = @(2) }, @{ name = 'unit'; run = "Add-Content '$T/ran.txt' unit" })
+                rules = @((& $app '^src/sync/' @('sync') 'sync'), (& $app '^src/photos/' @('photos') 'photos'), (& $app '^src/state/' 'all' 'what every screen reads'),
+                    (& $app '^data/' 'super' 'stored data'), (& $app '^src/watch/' @() 'the watch app' 'the watch app (tools/watch)'), (& $app '^src/ui/' @() 'one screen'), @{ match = '^test/'; checks = @('unit'); app = $false }) }
+        } | ConvertTo-Json -Depth 8 | Set-Content .claude/pipeline.json
+        'x' | Set-Content src/a.txt; 'one', 'two', 'three', 'four' | Set-Content src/sync/old.txt; '.pipeline/' | Set-Content .gitignore
+        $null = G init -b main; $null = G add -A; $null = G commit -m start; $start = "$(G rev-parse HEAD)"
+        function Tests([string]$level = 'minor') { $script:said = @(& pwsh -NoProfile -File "$S/release-tests.ps1" -Base $start -Level $level); "$($said[0] -replace '^tests: ') / $($said[1] -replace '^suites: ')" }
+        With @{ 'src/ui/a.txt' = '1'; 'README.md' = '1'; 'test/a.txt' = '1' } {
+            Check 'tests: one screen, a document and a test' (Tests) 'core / none'
+            Check 'tests: and what that leaves out' $said[3] 'NOT TESTED: big, sync, photos'
+            Check 'level: one screen can be a point' (Level) 'point'; Check 'tests: a point' (Tests 'point') 'point / none'
+            Check 'tests: a point leaves everything out' $said[3] 'NOT TESTED: big, sync, photos, walk (the core test)'
+            Check 'tests: a major' (Tests 'major') 'super / sync, photos'; Check 'tests: a major leaves nothing out' $said[3] 'NOT TESTED: nothing that has a test here'
+        }
+        With @{ 'src/sync/new.txt' = '1'; 'src/ui/a.txt' = '1' } { Check 'tests: chosen from the changed files' (Tests) 'core / sync'; Has2 'tests: with the file that called for it' $said[2] 'src/sync/new\.txt can reach'; Check 'level: which is no point' (Level) 'minor' }
+        With @{ 'src/state/a.txt' = '1' } { Check 'tests: what the whole app shares' (Tests) 'core / sync, photos' }
+        With @{ 'data/a.txt' = '1' } { Check 'tests: a rule for everything' (Tests) 'super / sync, photos'; Has2 'tests: with its reason' $said[2] 'stored data changed: data/a\.txt'; Check 'level: no point either' (Level) 'minor' }
+        With @{ 'src/watch/a.txt' = '1' } { $null = Tests; Has2 'tests: what only a person tests' $said[3] 'the watch app \(tools/watch\) \(run by hand\)' }
+        With @{ 'src/wallet/a.txt' = '1'; 'src/ui/a.txt' = '1' } {
+            Check 'tests: a path with no rule runs everything' (Tests) 'super / sync, photos'; Has2 'tests: and is named' $said[2] 'no rule in \.claude/pipeline\.json for src/wallet/a\.txt'
+            Remove-Item "$T/ran.txt" -ErrorAction SilentlyContinue
+            & pwsh -NoProfile -File "$S/integration-suite.ps1" -LogDir "$T/l1" -Base $start -Release -Level minor | Out-Null
+            Check 'suite: everything ran, the quick one first' "$LASTEXITCODE $((Get-Content "$T/ran.txt") -join ', ')" '0 unit, core super [sync,photos], sync, big'
+            Check 'suite: and only then is it called that' (Get-Content "$T/l1/TESTS.txt" -Tail 1) 'passed: the super-suite'
+        }
+        New-Item -ItemType Directory -Force moved | Out-Null
+        $null = G mv src/sync/old.txt moved/new.txt; $null = G commit -m move; Has2 'tests: a file that moved away counts too' $(Tests; $said[2]) 'moved/new\.txt'; Check 'its old place as well' @((& pwsh -NoProfile -File "$S/integration-suite.ps1" -LogDir "$T/l2" -Base $start -PlanOnly) -match '^src/sync/old').Count 1; $null = G checkout -q -B main $start
+        With @{ 'src/photos/a.txt' = '1' } {
+            Remove-Item "$T/ran.txt" -ErrorAction SilentlyContinue
+            & pwsh -NoProfile -File "$S/integration-suite.ps1" -LogDir "$T/l3" -Base $start -Release -Level minor | Out-Null
+            Check "suite: a part of the core test's own command" "$LASTEXITCODE $((Get-Content "$T/ran.txt") -join ', ')" '0 unit, core core [photos]'
+            Check 'suite: a part is never called the whole' (Get-Content "$T/l3/TESTS.txt" -Tail 1) 'passed: the core test, and the suites photos'
+            function Tool([string]$name) { "$(& pwsh -NoProfile -File "$S/$name.ps1" @args)" }
+            Check 'super-suite: none yet' (Tool 'release-tests' '-Last') 'the super-suite has not passed yet'
+            Has2 'super-suite: asked for' (& pwsh -NoProfile -File "$S/work.ps1" super 6>&1 | ForEach-Object { "$_" }) 'The next release runs the super-suite'
+            Check 'super-suite: then even a point runs it' (Tests 'point') 'super / sync, photos'
+            Has2 'super-suite: a part is not recorded' (Tool 'release-tests' '-Passed' '-LogDir' "$T/l3") 'nothing to record'; Check 'super-suite: and the request stands' (Test-Path .pipeline/state/super-asked)
+            Has2 'super-suite: the whole is' (Tool 'release-tests' '-Passed' '-LogDir' "$T/l1") '^Recorded'; Check 'super-suite: and the request is met' (Test-Path .pipeline/state/super-asked) 'False'
+            Has2 'super-suite: when it last passed' (Tool 'release-tests' '-Last') 'last passed on v0\.0\.0, today'
+        }
+
+        # ---- a run that got too little of the computer ----
+        . (Join-Path $S 'busy.ps1'); $m = "$T/busy.json"; $tries = @{}; $now = Get-Date
+        Check "busy: the machine's fault on a calm computer counts" (Test-FreeRetry $tries 'a' 'infra' $false) 'False'
+        Check "busy: the change's fault counts, busy or not" (Test-FreeRetry $tries 'a' 'reverted' $true) 'False'
+        Check 'busy: three runs do not count, the fourth does' ((1..4 | ForEach-Object { Test-FreeRetry $tries 'a' 'infra' $true }) -join ' ') 'True True True False'
+        Check 'busy: each commit has its own three' (Test-FreeRetry $tries 'b' 'infra' $true)
+        Check 'busy: no mark, no look' "$(Get-BusyHold $m { throw 'asked' })" ''
+        Set-BusyMark $m 'no processor' $now; $hold = { param($busy, $at = $now) [bool](Get-BusyHold $m ([scriptblock]::Create("`$$busy")) $at) }
+        Check 'busy: waits; one calm look is not enough; busy again starts over; two are' "$(& $hold true) $(& $hold false) $(& $hold true) $(& $hold false) $(& $hold false) $(Test-Path $m)" 'True True True True False False'
+        Set-BusyMark $m 'x' $now; Check 'busy: six hours at most' "$(& $hold true $now.AddHours(5.9)) $(& $hold true $now.AddHours(6.1))" 'True False'
+        Set-BusyMark $m 'x' $now; Check 'busy: a mark from before this run is not its own' "$(Test-BusyMark $m $now.AddSeconds(-5)) $(Test-BusyMark $m $now.AddSeconds(5))" 'True False'
+        Check 'busy: this computer can be read' "$(Test-ComputerBusy -1 0) $(Test-ComputerBusy 1000 0) $(Test-ComputerBusy 1000 1000000)" 'True False True'
+
+        # The check says so itself, and only an infra code makes it the computer's fault.
+        $starve = { param($code) $f = Get-Content .claude/pipeline.json -Raw | ConvertFrom-Json -AsHashtable; ($f.suite.checks | Where-Object { $_.name -eq 'walk' }).run = "Set-Content `$env:PIPELINE_BUSY 'the phones waited 60%'; exit $code"; $f | ConvertTo-Json -Depth 8 | Set-Content .claude/pipeline.json }
+        $key = (Get-Pipeline).Key; $mark = '.pipeline/state/busy.json'
+        function Starved([int]$code, [string]$held) { & $starve $code; $env:APP_PIPELINE_LOCK_HELD = $held; try { & pwsh -NoProfile -File "$S/integration-suite.ps1" -LogDir "$T/l4" -Base $start -Release -Level minor | Out-Null; "$LASTEXITCODE $(Test-Path $mark)" } finally { $env:APP_PIPELINE_LOCK_HELD = $null } }
+        With @{ 'src/ui/a.txt' = '1' } {
+            Check 'suite: a crash on a busy computer is the change''s fault' (Starved 1 $key) '1 False'
+            Check 'suite: a run outside the watcher does not hold the queue' (Starved 2 '') '2 False'
+            Check 'suite: the computer''s fault, marked for the watcher' (Starved 2 $key) '2 True'; Has2 'suite: with the reason' (Get-Content "$T/l4/FAILED.txt") 'why: exit code 2: the phones waited 60%'
+            $null = G checkout -- .
+        }
+
+        # ---- a worker's device test makes way ----
+        function Yield([string]$run) { $o = & pwsh -NoProfile -File "$S/yield.ps1" -Run $run -Cleanup "Set-Content '$T/clean.txt' x" -Every 0.3; $c = $LASTEXITCODE; "$c $("$o" -replace '[:.].*') $(Test-Path "$T/clean.txt")"; Remove-Item "$T/clean.txt" -ErrorAction SilentlyContinue }
+        Check 'yield: the command''s own exit code, and its cleanup' (Yield 'exit 5') '5  True'
+        New-Item -ItemType Directory -Force .pipeline/logs | Out-Null
+        Check 'yield: stops when an integration starts' (Yield "New-Item -ItemType Directory '$T/l/.pipeline/logs/integrate-1' | Out-Null; Start-Sleep 60; Set-Content '$T/late.txt' x") '2 MADE WAY True'
+        Check 'yield: does not start beside one' (Yield "Set-Content '$T/late.txt' x") '2 NOT STARTED False'; Check 'yield: and what it stopped is gone' (Test-Path "$T/late.txt") 'False'
+        Start-Sleep -Milliseconds 50; 'done' | Set-Content .pipeline/logs/integration-history.md; Check 'yield: once that one has written its result, it may' (Yield 'exit 0') '0  True'
+    } finally { Pop-Location }
+    $start = "$(G rev-parse HEAD)"
 
     function Trailer { $o = & pwsh -NoProfile -File "$S/trailers.ps1" -From $start -Ready HEAD; "$LASTEXITCODE $("$o" -replace ':.*')" }
     With @{ 'src/b.txt' = '1' } { Check 'trailers: not needed' (Trailer) '0 ' }

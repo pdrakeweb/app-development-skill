@@ -10,18 +10,20 @@
 #   work cancel                          # the work won't be queued after all
 #   work list                            # everything registered, and how long recent work really took
 #   work release-now                     # the owner wants whatever is queued released without waiting
+#   work super [-Off]                    # the owner wants every test there is on the next release, whatever its level
 #
 # -Minutes is wall-clock time until this branch is queued, tests included, at the speed Claude works. It is not how
 # long a person would take. Entries are one JSON file per branch in the main checkout's .pipeline/work, since a worker goes
 # on to its next branch while the last one is still queued. The watcher sees the ready/ tag arrive by itself.
 param(
-    [Parameter(Mandatory, Position = 0)] [ValidateSet('start', 'update', 'urgency', 'level', 'queue', 'finish', 'prerelease', 'cancel', 'list', 'release-now')] [string]$Action,
+    [Parameter(Mandatory, Position = 0)] [ValidateSet('start', 'update', 'urgency', 'level', 'queue', 'finish', 'prerelease', 'cancel', 'list', 'release-now', 'super')] [string]$Action,
     [double]$Minutes,
     [string]$Summary,
     [ValidateSet('asap', 'normal', 'can-wait')] [string]$Urgency,
     [ValidateSet('point', 'minor', 'major')] [string]$Level,   # the release level, only when the owner says so
     [string]$Branch,
-    [switch]$Replace
+    [switch]$Replace,
+    [switch]$Off        # with super: take the request back
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -39,12 +41,21 @@ function Show-Recent {
     Import-Csv $estimates | Select-Object -Last 6 | ForEach-Object { Write-Host "  $($_.estimated) -> $($_.actual)  $($_.summary)" }
 }
 
-if ($Action -in 'release-now', 'queue', 'prerelease' -and -not $integrates) {
+if ($Action -in 'release-now', 'queue', 'prerelease', 'super' -and -not $integrates) {
     Write-Host "NOT DONE: nothing integrates queued work in this project (the integrate part is off). Push the branch the project's usual way, then: work finish"; exit 1
 }
 if ($Action -eq 'release-now') {
     $now.ToString('o') | Set-Content (Join-Path $state 'release-now')
     Write-Host 'The watcher will take everything queued on its next poll (within a minute), or when the running integration ends.'
+    exit 0
+}
+if ($Action -eq 'super') {
+    # The suite reads it, and a super-suite that passed takes it back (tests -Passed).
+    . (Join-Path $PSScriptRoot 'suite-map.ps1'); $asked = Get-SuperAsked $Pipe
+    if ($Off) { Remove-Item $asked -Force -ErrorAction SilentlyContinue; Write-Host 'The super-suite is no longer asked for.'; exit 0 }
+    if (-not @($Pipe.Settings.suite.checks | Where-Object { $_.layer }).Count) { Write-Host 'NOT DONE: this project has no device tests to run (no check in .claude/pipeline.json has a layer).'; exit 1 }
+    $now.ToString('o') | Set-Content $asked
+    Write-Host 'The next release runs the super-suite, whatever its level, and so does each one after it until it has passed.'
     exit 0
 }
 if ($Action -eq 'list') {

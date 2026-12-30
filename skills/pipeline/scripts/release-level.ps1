@@ -9,7 +9,8 @@
 #   added   true: only new files count
 #   count   how many such files it takes (1)
 # MAJOR   levels.major: people on the old and the new version can no longer work together, or something was removed.
-# MINOR   levels.minor: a change that can lose data or needs the long tests. Or, by size alone: new screens
+# MINOR   levels.minor: a change that can lose data. Or a changed file whose rule calls for a feature suite or the super-suite
+#         (suite.rules, the list the tests are chosen by): a point would skip them. Or, by size alone: new screens
 #         (levels.screens, a pattern for new files), changed lines, changed files, or many point releases in a row (cadence:
 #         the patch number counts them, because a minor resets it).
 # POINT   everything else.
@@ -24,7 +25,7 @@ param(
     [string]$WorkDir     # where the owner's levels are kept (tests only)
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'common.ps1')
+. (Join-Path $PSScriptRoot 'common.ps1'); . (Join-Path $PSScriptRoot 'suite-map.ps1')
 $Pipe = Get-Pipeline; $L = $Pipe.Settings.levels
 # With -File, "a,b" arrives as one string even for [string[]]: split it ourselves.
 $Branches = @($Branches | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -46,7 +47,9 @@ function Get-Hits($rules) {
         if ($hit.Count -ge [Math]::Max(1, [int]$r['count'])) { "$(if ($r.why) { $r.why } else { "a change matching $($r.match)" }) ($($hit[0])$(if ($hit.Count -gt 1) { " and $($hit.Count - 1) more" }))" }
     }
 }
-$major = @(Get-Hits $L.major); $minor = @(Get-Hits $L.minor)
+$major = @(Get-Hits $L.major)
+$minor = @(Get-Hits $L.minor) + @(Get-Reach $Pipe $Base $Head | Where-Object { $_.Suites.Count } | Group-Object { "$(if ($_.Suites -contains 'super') { 'the super-suite' } else { "the suites $($_.Suites -join ', ')" })|$($_.Why)" } | ForEach-Object {
+    $what, $because = $_.Name -split '\|', 2; "it calls for $what$(if ($because) { ", $because" }) ($(Format-Files $_.Group))" })
 $soft = @(
     if ($L.screens) { $s = @($added | Where-Object { $_ -match $L.screens }).Count; if ($s -ge [int]$L.screensFrom) { "$s new screens" } }
     if ([int]$L.lines -and $lines -ge [int]$L.lines) { "$lines changed lines" }

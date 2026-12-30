@@ -33,7 +33,7 @@ function Get-DefaultSettings {
         levels = @{ major = @(); minor = @(); screens = ''; screensFrom = 2; lines = 1200; files = 40; cadence = 10 }
         release = @{ enabled = $false; artifacts = @() }
         prerelease = @{ enabled = $false; build = ''; artifact = ''; as = ''; refuse = ''; check = '' }
-        watcher = @{ poll = 60; attempts = 2; fixers = 2; autostart = $false; remoteControl = $false; capacity = 6; tick = ''; saveFactor = 2.0; settle = 0
+        watcher = @{ poll = 60; attempts = 2; busyAt = 85; roomGb = 0; fixers = 2; autostart = $false; remoteControl = $false; capacity = 6; tick = ''; saveFactor = 2.0; settle = 0
                      tools = 'Bash,Edit,Read,Write,Glob,Grep'; messenger = 'haiku'; claude = '' }
         board = @{ port = 8791; desktop = $false }
         drive = @{ enabled = $false; builds = ''; older = ''; scope = 'file'; label = 'Google Drive' }
@@ -64,8 +64,14 @@ function Test-Settings($S) {
     foreach ($p in @($S.parts)) { if ($p -notin 'worker', 'integrate', 'watcher') { "part '$p' is not worker, integrate or watcher" } }
     if (@($S.parts) -contains 'watcher' -and @($S.parts) -notcontains 'integrate') { "the watcher needs the integrate part" }
     $names = @()
+    $layerOf = @{}; foreach ($c in @($S.suite.checks)) { if ($c.name) { $layerOf["$($c.name)"] = "$($c.layer)" } }
     foreach ($c in @($S.suite.checks)) {
-        if (-not $c.name -or -not $c.run) { "every suite check needs a name and a run command"; continue }
+        if (-not $c.name -or (-not $c.run -and -not $c.in)) { "every suite check needs a name and a run command"; continue }
+        foreach ($k in $c.Keys) { if ($k -notin 'name', 'run', 'on', 'layer', 'in', 'infra', 'minutes', 'always', 'comment') { "check '$($c.name)': '$k' is not a setting" } }
+        if ($c.layer -and $c.layer -notin 'core', 'feature', 'super') { "check '$($c.name)': layer is core, feature or super" }
+        if ($c.layer -and ($c.on -or $c.always)) { "check '$($c.name)': one with a layer is for releases, and runs by its layer: no 'on' or 'always'" }
+        if ($c.name -in 'all', 'super') { "check '$($c.name)': that name means something else in a rule's suites" }
+        if ($c.in -and ($c.run -or $c.layer -ne 'feature' -or $layerOf["$($c.in)"] -ne 'core')) { "check '$($c.name)': 'in' is for a feature suite with no run of its own, and names a core check" }
         if ($c.name -notmatch '^[a-z0-9][a-z0-9-]*$') { "check '$($c.name)': use small letters, digits and hyphens" }
         if ($c.on -and $c.on -notin 'release', 'merge') { "check '$($c.name)': on is release or merge" }
         $names += $c.name
@@ -73,7 +79,14 @@ function Test-Settings($S) {
     foreach ($r in @($S.suite.rules)) {
         if (-not $r.match) { 'every suite rule needs a match pattern'; continue }
         try { $null = [regex]$r.match } catch { "suite rule '$($r.match)' is not a valid pattern" }
-        foreach ($c in @($r.checks)) { if ($c -and $names -notcontains $c) { "suite rule '$($r.match)' names a check that isn't there: $c" } }
+        foreach ($k in $r.Keys) { if ($k -notin 'match', 'checks', 'suites', 'app', 'why', 'byHand', 'comment') { "suite rule '$($r.match)': '$k' is not a setting" } }
+        foreach ($c in @($r.checks)) {
+            if ($c -and $names -notcontains $c) { "suite rule '$($r.match)' names a check that isn't there: $c" }
+            elseif ($c -and $layerOf[$c]) { "suite rule '$($r.match)': $c has a layer, so it goes by suites, not checks" }
+        }
+        foreach ($c in @($r.suites)) { if ($c -and $c -notin 'all', 'super' -and $layerOf[$c] -ne 'feature') { "suite rule '$($r.match)' names a feature suite that isn't there: $c" } }
+        # Said, not guessed: a rule that forgot would skip suites without a word.
+        if ($r.app -and -not $r.ContainsKey('suites') -and $layerOf.Values -contains 'feature') { "suite rule '$($r.match)' must say its suites ([] for the core test alone)" }
     }
     if ($S.version.file -and "$($S.version.pattern)" -notmatch '\{version\}') { 'version.pattern must hold {version}' }
     if ($S.version.code -and $S.version.code -notmatch '\{code\}') { 'version.code must hold {code}' }
@@ -157,6 +170,17 @@ function Read-Map([string]$File) { if (Test-Path -LiteralPath $File) { $m = Read
 # Moved into place, so a reader never sees half a file.
 function Save-Json([string]$File, $Value) { $tmp = "$File.tmp"; $Value | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $tmp -Encoding utf8; Move-Item -LiteralPath $tmp $File -Force }
 function Open-Lock($Pipe) { try { [IO.File]::Open($Pipe.Lock, 'OpenOrCreate', 'ReadWrite', 'None') } catch { $null } }
+
+# Whether an integration is running, in words, or nothing. The watcher holds the lock open during one. A run by hand holds
+# none, but writes logs, and its history lines last of all.
+function Get-Integration($Pipe) {
+    if (Test-Path -LiteralPath $Pipe.Lock) { $l = Open-Lock $Pipe; if ($l) { $l.Dispose() } else { return 'an integration is running' } }
+    $newest = Get-ChildItem $Pipe.Logs -Directory -Filter 'integrate-*' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1 |
+        ForEach-Object { $_; Get-ChildItem $_.FullName -Recurse -File -ErrorAction SilentlyContinue } | Sort-Object LastWriteTime | Select-Object -Last 1
+    if (-not $newest -or $newest.LastWriteTime -lt (Get-Date).AddMinutes(-10)) { return }
+    if ((Test-Path $Pipe.History) -and (Get-Item $Pipe.History).LastWriteTime -ge $newest.LastWriteTime) { return }
+    "an integration wrote $($newest.Name) in the last 10 minutes"
+}
 
 # Files where there must be none, by the project's own guards. Returns why nothing may run, or nothing.
 function Get-GuardReason($Pipe, [string]$Top = $Pipe.Root) {
