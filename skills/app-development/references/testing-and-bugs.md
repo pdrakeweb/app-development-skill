@@ -154,6 +154,26 @@ flakiness.
 - **Assert what stays true.** An app that syncs on foreground made "not synced yet" false two
   seconds after launch. Use a longer wait for network storage than for local, and a longer one
   for the first step after an install than between warm steps.
+- **Wait for progress, not for a time.** A fixed limit measures the machine as much as the app: beside another project's
+  build, one two-device journey took up to seven times as long, two checks failed, and a good feature was reverted.
+  - A wait's seconds count only while nothing on the screen changes and the device has CPU to work with.
+  - **Measure that on the computer too.** A device that gets no turn on the host sees its processors as its own and slow:
+    its own pressure figure said 24% while the computer was 97% busy.
+  - Every limit needs this, not only the waits for a page: booting, one device command, reading the screen while an app
+    opens. In the reference implementation each of those ended a run on its own.
+  - One upper limit ends any wait, or a page that never settles is waited on for ever. Test that case: the first version of
+    this rule in the reference implementation got it wrong.
+  - The run ends when nothing has happened for some minutes. Its overall limit is only a backstop.
+  - Report the waits that outlasted their usual limit. A busy machine does that, and so does an app that got slow.
+- **Read a screen once what it should show is there,** never after a fixed sleep. That journey pressed the recent-apps key,
+  slept, and read the app's own page, still in front. It reported private content in the recent-apps list, which was never
+  there.
+- **A second try starts from wherever the first one stopped.** If the first switched a lock on and then failed, the second
+  opens a locked app. Each check first puts back what it changes, or its second try can only fail.
+- **Look at a switch before tapping it, and again after.** A slow device loses taps. And a second try that taps blindly
+  switches back off what the first one switched on.
+- **What the system's "not responding" box covers isn't gone.** Wait until the box is away before reading the page. A PIN
+  prompt with half the PIN in it was taken for closed. And don't press Home on that box: Android then closes the app.
 - **A check that proved nothing fails.** Give every check a guard that says so when it couldn't see
   what it is about. One audit of a two-device journey found, by reading alone:
   - A check compared against a hard-coded progress label ("1 of 25"), so it stopped proving anything
