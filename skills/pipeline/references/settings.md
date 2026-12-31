@@ -35,7 +35,7 @@ ids you don't want in the repository. No secret goes in either file.
 "suite": {
   "checks": [
     { "name": "tests",   "run": "npm test" },
-    { "name": "build",   "run": "npm run build", "on": "release" },
+    { "name": "build",   "run": "npm run build", "on": "release", "priority": "idle" },
     { "name": "signing", "run": "npm run verify-key", "on": "release", "infra": "any" },
     { "name": "device",  "run": "pwsh -NoProfile -File tools/device.ps1", "infra": [2], "minutes": 30 },
     { "name": "core",    "run": "npm run e2e core",   "layer": "core",    "infra": [2, 124], "minutes": 30 },
@@ -63,6 +63,9 @@ ids you don't want in the repository. No secret goes in either file.
   `{ "match": "^(\\.claude|tools)/.*\\.ps1$", "checks": ["scripts"], "app": false }`, and the check `{ "name": "scripts", "run": "pwsh
   -NoProfile -File .claude/pipeline.ps1 check-scripts" }`. It finds what doesn't parse and what overwrites its own parameter. It
   doesn't replace a real run by whoever changed the script.
+- **`"priority": "idle"` for every check that only builds.** The watcher runs below people's apps, but level with test devices, which
+  another project or a worker may have running: a build has to give way to those too. Not for a check that starts a device. A build
+  tool that hands its work to a background process of its own may need more: see the platform skill.
 - **Builds that go through a queue the whole computer shares:** a check's `minutes` include its wait there, so allow for both.
   Have the check end with a code of its own when the queue fails, and list that code and 124 in `infra`.
 - **A device that got too little of the computer:** the check writes why to the file `PIPELINE_BUSY` names, then ends with an infra

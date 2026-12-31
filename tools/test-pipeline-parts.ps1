@@ -25,6 +25,16 @@ try {
     Has2 'scripts: none in this repository does' $said '^PASS'
 } finally { Remove-Item $C -Recurse -Force }
 
+# ---- how a check's command runs ----
+. (Join-Path $S 'run-bounded.ps1')
+$C = Join-Path ([IO.Path]::GetTempPath()) "check-run-$PID"; New-Item -ItemType Directory $C | Out-Null
+try {
+    $code = Invoke-CommandLine 'Write-Host hello; Write-Error -ErrorAction Continue oops; "$((Get-Process -Id $PID).PriorityClass)"; exit 3' $C "$C/a.log" 2; $said = Get-Content "$C/a.log" -Raw
+    Check 'a command: its own exit code, and its words as plain text' "$code $($said -match '(?m)^hello') $($said -match 'oops') $($said -match 'CLIXML|<Obj')" '3 True True False'
+    Check 'a build at idle priority, and what it starts' "$(Invoke-CommandLine 'Start-Sleep 1; pwsh -NoProfile -Command "[string](Get-Process -Id `$PID).PriorityClass"' $C "$C/b.log" 2 'idle') $(Get-Content "$C/b.log" -Raw)".Trim() '0 Idle'
+    Check 'nothing else is left behind' "$((Get-ChildItem $C).Name)" 'a.log b.log'
+} finally { Remove-Item $C -Recurse -Force }
+
 # ---- settings ----
 $d = Get-DefaultSettings
 Check 'the defaults are valid' @(Test-Settings $d).Count 0
@@ -46,6 +56,7 @@ Check 'layers: a rule for a suite that is not there' (BadSuite $sync @{ match = 
 Check 'layers: a rule for the app must say its suites' ((BadSuite $sync @{ match = 'x'; app = $true }) -match 'must say its suites')
 Check 'layers: a device test is not a plain check' ((BadSuite $core @{ match = 'x'; checks = @('walk') }) -match 'goes by suites, not checks')
 Check 'layers: a part of a check that is not a core one' ((BadSuite @($unit, @{ name = 'b'; layer = 'feature'; in = 'unit' })) -match 'names a core check')
+Check 'a priority that is none' (BadSuite @{ name = 'a'; run = 'x'; priority = 'low' }) "check 'a': priority is idle, or left out"
 Check 'a typo in a check' (BadSuite @{ name = 'a'; run = 'x'; levels = @('minor') }) "check 'a': 'levels' is not a setting"
 Check 'a typo in a rule' (BadSuite $unit @{ match = 'x'; chekcs = @('unit') }) "suite rule 'x': 'chekcs' is not a setting"
 Check 'a watcher with no coordinator' (Bad @{ parts = @('worker', 'watcher') }) 'the watcher needs the integrate part'

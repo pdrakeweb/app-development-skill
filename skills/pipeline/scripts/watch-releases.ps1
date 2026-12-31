@@ -6,7 +6,8 @@
 #
 # - One watcher per project (a named mutex), one integration at a time (.pipeline/integrate.lock, held open with an
 #   exclusive OS lock, so it frees itself if the process dies). Another project's watcher has its own of both.
-# - Runs at BelowNormal priority, which its builds and Claude inherit: people use this computer too.
+# - Runs at BelowNormal priority, which its checks and Claude inherit: people use this computer too. That is level with test
+#   devices, so a check that only builds says "priority": "idle" and runs below them.
 # - Several queued branches go into one release. Workers register what's coming and when (work), and release-plan.ps1 weighs
 #   holding the queue for it against starting now, using how long runs really take. A batch that fails is undone and tested
 #   again in halves, down to one branch.

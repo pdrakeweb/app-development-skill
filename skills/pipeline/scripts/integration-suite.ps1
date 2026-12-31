@@ -103,7 +103,7 @@ foreach ($c in $run) {
     Write-Host "== $($c.name)"
     Remove-Item $busyFile -ErrorAction SilentlyContinue
     $minutes = if ($c.minutes) { [double]$c.minutes } else { 60 }
-    $code = Invoke-CommandLine (Expand-Command $Pipe $c.run) $top $log $minutes
+    $code = Invoke-CommandLine (Expand-Command $Pipe $c.run) $top $log $minutes $c.priority
     if ($code -eq 0) { continue }
     Get-Content $log -Tail 25 -ErrorAction SilentlyContinue | Write-Host
     $infra = "$($c.infra)" -eq 'any' -or @($c.infra | ForEach-Object { "$_" }) -contains "$code"

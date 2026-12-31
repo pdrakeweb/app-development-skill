@@ -13,7 +13,7 @@ if ($busy) { "NOT STARTED: $busy. Wait for it to end, then run it again."; exit 
 function Start-Line([string]$line) {
     $code = "`$ErrorActionPreference = 'Stop'; `$global:LASTEXITCODE = 0`ntry { & {`n$line`n}; exit `$LASTEXITCODE } catch { Write-Host `"`$_`"; exit 1 }"
     $i = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path); $i.UseShellExecute = $false; $i.WorkingDirectory = (Get-Location).Path
-    foreach ($a in '-NoProfile', '-NonInteractive', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))) { $i.ArgumentList.Add($a) }
+    foreach ($a in '-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code))) { $i.ArgumentList.Add($a) }
     [Diagnostics.Process]::Start($i)
 }
 $p = $null; $exit = 2

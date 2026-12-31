@@ -67,7 +67,8 @@ function Test-Settings($S) {
     $layerOf = @{}; foreach ($c in @($S.suite.checks)) { if ($c.name) { $layerOf["$($c.name)"] = "$($c.layer)" } }
     foreach ($c in @($S.suite.checks)) {
         if (-not $c.name -or (-not $c.run -and -not $c.in)) { "every suite check needs a name and a run command"; continue }
-        foreach ($k in $c.Keys) { if ($k -notin 'name', 'run', 'on', 'layer', 'in', 'infra', 'minutes', 'always', 'comment') { "check '$($c.name)': '$k' is not a setting" } }
+        foreach ($k in $c.Keys) { if ($k -notin 'name', 'run', 'on', 'layer', 'in', 'infra', 'minutes', 'priority', 'always', 'comment') { "check '$($c.name)': '$k' is not a setting" } }
+        if ($c.priority -and $c.priority -ne 'idle') { "check '$($c.name)': priority is idle, or left out" }
         if ($c.layer -and $c.layer -notin 'core', 'feature', 'super') { "check '$($c.name)': layer is core, feature or super" }
         if ($c.layer -and ($c.on -or $c.always)) { "check '$($c.name)': one with a layer is for releases, and runs by its layer: no 'on' or 'always'" }
         if ($c.name -in 'all', 'super') { "check '$($c.name)': that name means something else in a rule's suites" }
