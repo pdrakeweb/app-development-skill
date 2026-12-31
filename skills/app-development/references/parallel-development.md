@@ -486,13 +486,13 @@ diff of the whole batch, and prints the level and its reasons for the report.
 | Level | Version | When any one of these is true |
 |---|---|---|
 | **Major** | `X.0.0` | Installs on the old and new versions can no longer work together: the version constant of a sync, pairing, file or encryption format changed. Or the owner says so |
-| **Minor** | `X.Y.0` | A new database schema version. A new version of the bundled content. Non-test code in sync or encryption changed. The app declares a new permission or entry point. Two or more new screens. A large change. Any change that calls for a feature suite or the super-suite (below). Ten point releases since the last minor. Or the owner says so |
+| **Minor** | `X.Y.0` | A new database schema version. A new version of the bundled content. Non-test code in sync or encryption changed. The app declares a new permission or entry point. Two or more new screens. A large change. Any change that calls for the super-suite (below). Ten point releases since the last minor. Or the owner says so |
 | **Point** | `X.Y.Z` | Everything else |
 
 - **The owner's word wins, except that nothing lowers a major.** The worker records it, next to the
   urgency: `work.ps1 level -Level minor` (§7).
-  - **"Point" lowers only a minor that came from size, new screens or count, and only if no suite is
-    called for.** **Why:** a point release skips the device tests, and a change to a schema, bundled
+  - **"Point" lowers only a minor that came from size, new screens or count, and only if the
+    super-suite isn't called for.** **Why:** a point release skips the device tests, and a change to a schema, bundled
     content, sync, encryption or permissions can lose data or break pairing.
   - **In a batch, one branch marked minor or major raises the whole release.** "Point" lowers it only if
     every branch is marked.
@@ -518,10 +518,11 @@ diff of the whole batch, and prints the level and its reasons for the report.
 device tests are the slow part.
 
 - **One list maps paths to suites** (§5), and the level script reads the same one. An entry may say "no
-  suite"; that is what lets a change be a point. **An unmapped path runs the super-suite, and the report
-  says so.**
-- **Guard: a change that calls for a suite or the super-suite can't be released as a point.** Test that
-  the level and the suites agree, with one case for each entry in the list.
+  suite". **On a minor release, an unmapped path runs the core test and every feature suite,** not the
+  super-suite. The report names it whatever the level, so it gets an entry.
+- **Guard: a change that calls for the super-suite can't be released as a point.** Test that the level
+  and the tests agree, with one case for each entry that calls for it. **A change that calls for a
+  feature suite can still be a point:** the suite then doesn't run, and the report says so.
 - **The report says which suites ran and why,** and when the super-suite last passed.
 - **Stop when nothing progresses, not when a clock runs out.** Watch for a new step, log line or
   screen, and give up when none has come for a while. **Why:** a total time limit fails a slow run that
