@@ -29,7 +29,7 @@ need() { command -v "$1" >/dev/null 2>&1 || { bad "$1 is required but not instal
 # lines and never name the encoding. Keep .ps1 pure ASCII; it is immune to how
 # the file is read, where a BOM is invisible state an editor can drop.
 head_ "PowerShell scripts"
-for f in ./*.ps1 "$SKILL_DIR"/scripts/*.ps1 tools/*.ps1; do
+for f in ./*.ps1 skills/*/scripts/*.ps1 skills/*/assets/*.ps1 tools/*.ps1 tools/pipeline/*.ps1; do
   [ -e "$f" ] || continue
   if LC_ALL=C grep -nP '[^\x00-\x7F]' "$f" >/dev/null 2>&1; then
     bad "non-ASCII in $f (breaks under Windows PowerShell 5.1):"
@@ -63,6 +63,36 @@ if command -v pwsh >/dev/null 2>&1; then
   fi
 else
   printf '      pwsh not installed - skipping the phone status test\n'
+fi
+
+# ---- dispatch plan -----------------------------------------------------------
+head_ "Dispatch plan"
+# Unlike the two above, this one also runs on Windows PowerShell 5.1, so test it there where there is one.
+ran=0
+for ps in "pwsh" "powershell -ExecutionPolicy Bypass"; do
+  command -v "${ps%% *}" >/dev/null 2>&1 || continue
+  ran=1
+  # shellcheck disable=SC2086
+  if out="$($ps -NoProfile -File tools/test-dispatch-plan.ps1)"; then
+    ok "dispatch plan, ${ps%% *} ($(printf '%s\n' "$out" | grep -c '^ok') checks)"
+  else
+    bad "dispatch plan, ${ps%% *}:"; printf '%s\n' "$out" | grep -v '^ok' | sed 's/^/        /'
+  fi
+done
+[ "$ran" -eq 1 ] || printf '      no PowerShell installed - skipping the dispatch plan test\n'
+
+# ---- pipeline ----------------------------------------------------------------
+head_ "Pipeline"
+# Its rules, one at a time. The rehearsal of the whole thing (tools/test-pipeline.ps1, Windows, about ten minutes) is run by
+# hand before a release that touches skills/pipeline or skills/integrate.
+if command -v pwsh >/dev/null 2>&1; then
+  if out="$(pwsh -NoProfile -File tools/test-pipeline-parts.ps1 2>&1)"; then
+    ok "pipeline ($(printf '%s\n' "$out" | grep -c '^ok') checks)"
+  else
+    bad "pipeline:"; printf '%s\n' "$out" | grep -v '^ok' | sed 's/^/        /'
+  fi
+else
+  printf '      pwsh not installed - skipping the pipeline test\n'
 fi
 
 # ---- JSON --------------------------------------------------------------------
@@ -122,6 +152,37 @@ sys.exit(1 if fail else 0)
 PY
 [ $? -eq 0 ] && ok "frontmatter, naming and version stamps agree" || bad "skill metadata"
 
+# ---- the plugin's other skills -----------------------------------------------
+# Small skills beside the main one (dispatch). No version of their own: they ship with the plugin's.
+head_ "Other skills"
+python3 - "$SKILL_DIR" <<'PY'
+import pathlib, re, sys
+main = pathlib.Path(sys.argv[1])
+fail, seen = [], 0
+for skill in sorted(p for p in main.parent.iterdir() if p.is_dir() and p != main):
+    seen += 1
+    f = skill / "SKILL.md"
+    raw = f.read_text(encoding="utf-8") if f.exists() else ""
+    m = re.match(r"\A---\r?\n(.*?)\r?\n---", raw, re.S)
+    if not m: fail.append(f"{f}: missing, or no YAML frontmatter"); continue
+    name = re.search(r'(?m)^name:\s*"?([^"\r\n]+?)"?\s*$', m.group(1))
+    desc = re.search(r"(?m)^description:\s*(\S.*)$", m.group(1))
+    if not name or name.group(1) != skill.name: fail.append(f"{f}: name does not match the directory")
+    if not desc: fail.append(f"{f}: no one-line description")
+    elif len(desc.group(1)) > 1024: fail.append(f"{f}: description over 1024 chars: {len(desc.group(1))}")
+    if raw.count("\n```") % 2: fail.append(f"{f}: unbalanced code fences")
+    # Everything it points at through its own directory must ship, the main skill's references included.
+    for path in set(re.findall(r"\$\{CLAUDE_SKILL_DIR\}/([\w./-]+\.(?:md|ps1|sh|js))", raw)):
+        if not (skill / path).exists(): fail.append(f"{f}: points at {path}, which does not exist")
+    for n in re.findall(r"parallel-development\.md`?\s*§(\w+)", raw):
+        if not re.search(rf"(?m)^## {n}[.\s·]", (main / "references/parallel-development.md").read_text(encoding="utf-8")):
+            fail.append(f"{f}: parallel-development.md §{n} does not exist")
+for x in fail: print(f"FAILED {x}")
+print(f"checked {seen} more skill(s)")
+sys.exit(1 if fail else 0)
+PY
+[ $? -eq 0 ] && ok "names, descriptions and pointers resolve" || bad "other skills"
+
 # ---- docs integrity ----------------------------------------------------------
 head_ "Docs"
 python3 - "$SKILL_DIR" <<'PY'
@@ -176,6 +237,10 @@ for f in [d for d in docs if d != pathlib.Path("README.md")]:
     for line_no, line in enumerate(read(f).split("\n"), 1):
         for m in re.finditer(r"(?<!CLAUDE_SKILL_DIR\}/)scripts/[a-z0-9-]+\.(?:sh|ps1|js)", line):
             if "${CLAUDE_SKILL_DIR}/" + m.group(0) in line:
+                continue
+            # A script of another skill in this plugin, reached from this one's directory.
+            sibling = re.search(r"\$\{CLAUDE_SKILL_DIR\}/(\.\./[a-z0-9-]+/" + re.escape(m.group(0)) + ")", line)
+            if sibling and (skill / sibling.group(1)).exists():
                 continue
             fail.append(f"{f}:{line_no}: bare {m.group(0)} - prefix with ${{CLAUDE_SKILL_DIR}}/")
 

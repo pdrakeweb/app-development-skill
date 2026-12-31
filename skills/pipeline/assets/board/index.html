@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release pipeline</title>
+<meta name="claude:search" content="A live board of a repository's release pipeline: work in progress with its expected finish, branches queued for integration, the batch being tested, branches that need a fix, and the ones merged or released, each with a short title, its version and the worker session behind it. It looks like a departures board in lanes with a release log under it. Also called a merge queue, CI board or release tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm operations board; facts first, no decoration.
+   IDEA: a departures board, where each branch is a train moving left to right through the lanes.
+   PICTURE: six lanes of titled cards across the first screen; the testing lane pulses.
+   COLOUR and TYPE: ice ground, ink text, hot pink for a branch to fix, amber for a session that waits for you; Space Grotesk over Inter.
+   LAYOUT: title row with the counts and the current plan, lanes below, the release log under them; lanes stack on a phone. */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--panel:light-dark(#ffffff,#0c3242);--ink:light-dark(#06222e,#e3f3f8);--mute:light-dark(#4c6a76,#8fb0bc);--line:light-dark(#b9dbe6,#1d4b5d);--hot:#ff2e7e;--ask:#ffb21a;--askink:#06222e;--ok:light-dark(#0b7a5a,#4fd1a5);--run:light-dark(#1162c9,#6fb1ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,48px) max(4vw,16px);max-width:1920px;margin:0 auto}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,4vw,44px)}h2{font-size:20px;margin-bottom:12px}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between;margin-bottom:22px}
+.sub{color:var(--mute);font-size:14px;margin-top:6px}
+.counts{display:flex;flex-wrap:wrap;gap:10px}
+.count{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px;min-width:96px}
+.count b{display:block;font:700 28px/1.1 "Space Grotesk",sans-serif}.count span{font-size:13px;color:var(--mute)}
+.count.hot b{color:var(--hot)}
+.lanes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+.plan{background:var(--panel);border:1px solid var(--run);border-radius:10px;padding:10px 14px;margin:0 0 16px}.plan:empty{display:none}
+.lane{background:color-mix(in srgb,var(--panel) 55%,transparent);border:1px solid var(--line);border-radius:14px;padding:12px;min-height:220px}
+.lane h2{display:flex;justify-content:space-between;font-size:16px}.lane h2 small{color:var(--mute);font:600 14px Inter,sans-serif}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px}
+.card .b{font:600 15px/1.3 "Space Grotesk",sans-serif;overflow-wrap:anywhere}
+.parts{display:grid;gap:6px;margin-top:8px}
+.part{display:block;border:1px solid var(--line);border-radius:8px;padding:5px 10px;min-height:44px;text-decoration:none}
+.part .k{display:block;font-size:12px;font-weight:600;color:var(--mute)}.part .n{display:block;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+a.part .n{text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:2px}a.part:hover{border-color:var(--run)}
+.needs{display:flex;align-items:center;min-height:44px;margin:-10px -12px 10px;padding:6px 12px;border-radius:9px 9px 0 0;background:var(--ask);color:var(--askink);font-weight:700;font-size:14px}
+.needs:hover{color:var(--askink);text-decoration-thickness:2px}
+.card .m{font-size:13px;color:var(--mute);margin-top:3px}
+.facts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);gap:14px;margin:0 0 14px}
+.fact{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px}.fact.now{border-color:var(--run)}.fact.bad{border-color:var(--hot)}
+.fact .k{font-size:13px;font-weight:600;color:var(--mute)}.fact .big{display:flex;flex-wrap:wrap;gap:0 16px;justify-content:space-between;font:700 26px/1.25 "Space Grotesk",sans-serif}
+.fact .sub{margin-top:4px}.fact .cd.over{font-size:18px;align-self:center}
+.next{display:grid;gap:10px;margin:0 0 16px}.next:empty,.frozen:empty{display:none}
+.rel-row{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 16px}.rel-row .sub{margin-top:2px}
+.rel-row .h{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline;justify-content:space-between;font:700 18px/1.3 "Space Grotesk",sans-serif}
+.list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}.list:empty{display:none}
+.list li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:14px;line-height:1.35;min-height:32px;overflow-wrap:anywhere}
+.list li small{color:var(--mute);font-size:12px;white-space:nowrap}.list li.pin{border-color:var(--run)}
+.list button{font:600 12px Inter,sans-serif;color:var(--run);background:none;border:0;min-height:24px;padding:0 2px;cursor:pointer;text-decoration:underline}
+.lock{font-family:inherit;border:1px solid currentColor;min-height:28px;cursor:pointer}.card .lock[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:var(--panel)}.lock:hover{text-decoration:underline}
+[draggable=true]{cursor:grab}.gone{opacity:.45}
+.after{display:none;border:2px dashed var(--run);border-radius:12px;padding:12px 16px;margin:0 0 16px;font-weight:600}
+.lift .rels{position:sticky;top:0;z-index:5;background:var(--bg);max-height:70vh;overflow:auto;padding-top:10px}.dragging .after{display:block}
+.dragging [data-ver]{outline:2px dashed var(--run);outline-offset:-2px}.dragging [data-ver].over{background:color-mix(in srgb,var(--run) 22%,var(--panel))}
+.pick{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--mute);margin-top:8px}
+.pick select{flex:1;font:13px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:32px;padding:2px 6px}
+.cd{font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:4px;background:color-mix(in srgb,var(--run) 18%,transparent);overflow:hidden;margin-top:8px}.card .bar{height:5px}
+.bar i{display:block;height:100%;width:0;background:var(--run);border-radius:4px}.bar.over i{background:var(--mute)}
+.card .t{font-size:13px;font-weight:600;margin-top:6px}
+.frozen{background:var(--hot);color:#06222e;font-weight:600;border-radius:10px;padding:12px 16px;margin:0 0 16px}.frozen a{color:inherit}
+.card .v{margin-right:6px;display:inline-block;font-size:13px;font-weight:600;border-radius:6px;padding:1px 7px;margin-top:6px;white-space:nowrap}
+.v.rel{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.v.mer{background:color-mix(in srgb,var(--mute) 18%,transparent);color:var(--mute)}
+.v.bad{background:color-mix(in srgb,var(--hot) 16%,transparent);color:var(--hot)}
+.v.run{background:color-mix(in srgb,var(--run) 16%,transparent);color:var(--run)}
+.lane.testing .card{border-color:var(--run);animation:pulse 2.4s ease-in-out infinite}
+.lane.fix .card{border-color:var(--hot)}.lane.ask .card{border-color:var(--ask)}
+@keyframes pulse{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--run) 22%,transparent)}}
+@media (prefers-reduced-motion:reduce){.lane.testing .card{animation:none}}
+a{color:inherit;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:2px}a:hover{color:var(--run)}
+.empty{color:var(--mute);font-size:14px;margin-top:12px}
+details{font-size:13px;color:var(--mute);margin-top:6px}summary{cursor:pointer;min-height:24px}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}td.t{white-space:nowrap}
+.note{color:var(--mute);font-size:14px;margin-top:10px}
+@media(max-width:1400px){.lanes{grid-template-columns:repeat(3,minmax(0,1fr))}.lane{min-height:0}}
+@media(max-width:900px){.lanes{grid-template-columns:repeat(2,minmax(0,1fr))}.lane{min-height:0}}
+@media(max-width:760px){.facts{grid-template-columns:minmax(0,1fr)}}@media(max-width:600px){.lanes{grid-template-columns:minmax(0,1fr)}.lane{min-height:0}
+table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main class="band">
+  <div class="top">
+    <div><h1 id="title">Release pipeline</h1><div class="sub" id="sub"></div></div>
+    <div class="counts">
+      <div class="count"><b id="cW">–</b><span>in progress</span></div>
+      <div class="count"><b id="cI">–</b><span>need input</span></div>
+      <div class="count"><b id="cQ">–</b><span>queued</span></div>
+      <div class="count"><b id="cT">–</b><span>testing</span></div>
+      <div class="count hot"><b id="cF">–</b><span>need a fix</span></div>
+      <div class="count"><b id="cR">–</b><span>released, 7 days</span></div>
+    </div>
+  </div>
+  <p class="frozen" id="frozen"></p>
+  <div class="rels">
+  <div class="facts" id="facts" hidden>
+    <div class="fact"><div class="k">Latest release</div><div class="big" id="fL"></div><div class="sub" id="fLs"></div><ul class="list" id="fLl"></ul></div>
+    <div class="fact" id="fNbox"><div class="k">Next release</div><div class="big" id="fN"></div><div id="fNb"></div><div class="sub" id="fNs"></div><ul class="list" id="fNl"></ul></div>
+    <div class="fact" id="fDbox"><div class="k">Board updated</div><div class="big" id="fD"></div><div class="sub" id="fDs"></div></div>
+  </div>
+  <div class="next" id="next"></div>
+  <div class="after" id="after"></div>
+  </div>
+  <p class="plan" id="note" role="status"></p>
+  <p class="plan" id="plan"></p>
+  <div class="lanes">
+    <section class="lane"><h2>In progress <small id="nW"></small></h2><div id="lW"></div></section>
+    <section class="lane ask"><h2>Needs input <small id="nI"></small></h2><div id="lI"></div></section>
+    <section class="lane"><h2>Queued <small id="nQ"></small></h2><div id="lQ"></div></section>
+    <section class="lane testing"><h2>Testing <small id="nT"></small></h2><div id="lT"></div></section>
+    <section class="lane fix"><h2>Needs a fix <small id="nF"></small></h2><div id="lF"></div></section>
+    <section class="lane"><h2>Done <small id="nD"></small></h2><div id="lD"></div></section>
+  </div>
+</main>
+<section class="band">
+  <h2>Release log</h2>
+  <table class="stack"><thead><tr><th>When</th><th>Work</th><th>Outcome</th><th>Session</th><th>Detail</th></tr></thead><tbody id="log"></tbody></table>
+  <p class="note" id="foot"></p>
+</section>
+<section class="band">
+  <h2>Pre-releases</h2>
+  <table class="stack"><thead><tr><th>When</th><th>Version</th><th>Work</th><th>State</th><th>Detail</th></tr></thead><tbody id="pre"></tbody></table>
+</section>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ago = iso => { const t = Date.parse(iso); if (!t) return ''; const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.round(m / 60);
+  if (h < 36) return h + ' h ago'; return Math.round(h / 24) + ' days ago'; };
+const when = iso => { const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}); };
+const kind = o => /^released/.test(o) ? 'rel' : /^merged/.test(o) ? 'mer' : /^(reverted|rejected)/.test(o) ? 'bad' : 'run';
+// Links: a branch opens its worktree in VS Code, or GitHub if it has none. A hash opens its commit on GitHub.
+let last = null, misses = 0;   // the data shown; refreshes that failed in a row
+const link = (url, text, title) => `<a href="${esc(url)}" title="${esc(title)}"${/^http/.test(url) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${esc(text)}</a>`;
+const enc = s => s.split('/').map(encodeURIComponent).join('/');
+const branchLink = b => { const wt = last?.worktrees?.[b], gh = last?.repoUrl;
+  return wt ? link('vscode://file/' + encodeURI(wt) + '?windowId=_blank', b, 'Open its worktree in VS Code') : gh ? link(gh + '/tree/' + enc(b), b, 'Open on GitHub') : esc(b); };
+const hashes = text => !last?.repoUrl ? esc(text) : String(text ?? '').split(/\b([0-9a-f]{7,40})\b/).map((p, i) => i % 2 && /[a-f]/.test(p) && /\d/.test(p) ? link(last.repoUrl + '/commit/' + p, p, 'Open the commit on GitHub') : esc(p)).join('');
+// A worker opens its session in the Claude desktop app. One finished before the board kept session ids has only its name.
+const sessionUrl = id => /^local_[\w-]+$/.test(id || '') ? 'claude://claude.ai/epitaxy/' + id : '';
+const worker = x => String(x.session || '').replace(/^worker:\s*/i, '');
+const sessionLink = x => { const url = sessionUrl(x.sessionId); return url ? link(url, worker(x) || 'Open the session', 'Open the session in the Claude desktop app') : esc(worker(x)); };
+const part = (label, html) => { const m = /^<a ([^>]*)>([^]*)<\/a>$/.exec(html), inner = `<span class="k">${label}</span><span class="n">${m ? m[2] : html}</span>`;
+  return !html ? '' : m ? `<a class="part" ${m[1]}>${inner}</a>` : `<div class="part">${inner}</div>`; };
+// A session that waits for you: its cards say so at the top, and lead to it.
+const needs = x => !x.needs ? '' : `<a class="needs" href="${esc(sessionUrl(x.sessionId))}" title="Open the session in the Claude desktop app">Needs your input</a>`;
+const name = x => needs(x) + (x.title ? `<div class="b">${esc(x.title)}</div>` : '') + `<div class="parts">${part('Branch', branchLink(x.branch))}${part('Worker', sessionLink(x))}</div>`;
+const urgent = x => x.urgency === 'asap' ? 'as soon as possible' : x.urgency === 'can-wait' ? 'can wait' : '';
+const clock = iso => new Date(iso).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+const due = w => w.status === 'paused' ? 'waiting for you' : w.status === 'idle' ? 'idle, not working on it' :w.status === 'closed' ? 'session closed' : w.status === 'aside' ? 'set aside for other work' : w.late ? 'later than expected' : 'due about ' + clock(w.due);
+const changes = n => n + (n === 1 ? ' change' : ' changes');
+// Countdowns and bars: the markup carries the times, and tick() fills them in every second. A frozen copy shows clock
+// times instead, since its countdowns would run on from old data. "past" is what to say once the time has come.
+let frozen = false;
+const span = ms => { const s = Math.floor(Math.abs(ms) / 1000), h = Math.floor(s / 3600), p = n => String(n).padStart(2, '0');
+  return h ? h + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60) : Math.floor(s / 60) + ':' + p(s % 60); };
+const count = (to, before, after, past) => frozen ? `<span class="cd">${before ? before.replace(/ in $/, ' ') : ''}about ${clock(to)}</span>` :
+  `<span class="cd" data-to="${Date.parse(to)}" data-before="${esc(before)}" data-after="${esc(after)}" data-past="${esc(past)}"></span>`;
+const bar = (from, to, label) => frozen ? '' : `<div class="bar" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" data-from="${Date.parse(from)}" data-to="${Date.parse(to)}"><i></i></div>`;
+function tick() {
+  const now = Date.now();
+  if (last?.checked) {   // how old the data is: written every minute or so, and up to a few minutes apart as a run ends
+    const age = now - Date.parse(last.checked), bad = frozen || age > 5 * 60000;
+    $('fD').textContent = frozen ? 'Frozen' : age < 5000 ? 'just now' : span(age) + ' ago';
+    $('fDbox').classList.toggle('bad', bad);
+    if (bad) $('fDs').textContent = frozen ? 'Data from ' + clock(last.checked) + '.' : 'Usually under a minute. Is the release watcher running?';
+  }
+  for (const e of document.querySelectorAll('.cd[data-to]')) { const left = e.dataset.to - now, over = left <= 0;
+    e.textContent = !over ? e.dataset.before + span(left) + e.dataset.after : e.dataset.past || span(left) + ' over the estimate';
+    e.classList.toggle('over', over); }
+  for (const e of document.querySelectorAll('.bar')) { const f = +e.dataset.from, t = +e.dataset.to, pc = t > f ? Math.max(0, Math.min(100, (now - f) / (t - f) * 100)) : 100;
+    e.firstChild.style.width = pc + '%'; e.setAttribute('aria-valuenow', Math.round(pc)); e.classList.toggle('over', now >= t); }
+}
+// Which release a change goes in: drag it to a release at the top, or choose one on its card. Only on the live board.
+let dragging = '', local = null;
+const pinnable = () => !frozen && !!last?.live && location.href.startsWith(last.live);
+const movable = x => pinnable() && x.move;
+const grab = x => movable(x) ? ` draggable="true" data-b="${esc(x.branch)}"` : '';
+const pick = x => !movable(x) ? '' : `<label class="pick">Release <select data-pick="${esc(x.branch)}"><option value="">Any</option>${x.move.map(v => `<option${x.pin === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`;
+// "Expected in" locks a change into that release when clicked, and lets it go again.
+const lock = x => !x.expect ? '' : movable(x) && x.move.includes(x.in) ? `<button type="button" class="v rel lock" aria-pressed="${!!x.pin}" data-lock="${esc(x.branch)}" data-to="${x.pin ? '' : esc(x.in)}" title="${x.pin ? 'Click to let it go in any release' : 'Click to lock it into ' + esc(x.in)}">${x.pin ? 'locked into ' + esc(x.in) : esc(x.expect)}</button>` : `<span class="v rel">${esc(x.expect)}</span>`;
+const list = (r, items) => r.branches.map(b => { const x = items.find(i => i.branch === b) || {branch: b}, pin = r.pinned?.includes(b);
+  return `<li${pin ? ' class="pin"' : ''}${grab(x)}><span>${esc(x.title || b)}</span><small>${esc(x.stage || '')}</small>` +
+    (pin && pinnable() ? `<button type="button" data-free="${esc(b)}" aria-label="${esc('Let ' + (x.title || b) + ' go in any release')}">Unlock</button>` : '') + '</li>'; }).join('');
+const heldFor = (r, items) => r.held?.length ? ' Held for ' + r.held.map(b => esc(items.find(i => i.branch === b)?.title || b)).join(', ') + '.' : '';
+const say = text => { local = {text, at: Date.now()}; $('note').textContent = text; };
+async function put(branch, version) {
+  say(version ? 'Moving it to ' + version + '...' : 'Unlocking it...');
+  try { const r = await fetch('pin', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({branch, version})});
+    if (!r.ok) throw 0; for (const t of [2000, 5000, 9000]) setTimeout(() => window.pullBoard?.(), t);
+  } catch { say("That didn't reach the release watcher. Is it running?"); }
+}
+document.addEventListener('dragstart', e => { const c = e.target.closest?.('[data-b]'); if (!c) return;
+  dragging = c.dataset.b; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragging);
+  setTimeout(() => { c.classList.add('gone'); document.body.classList.add('dragging');
+    // Bring the releases into view for a card further down. Anything else stays where it is, or the drop would miss.
+    const top = document.querySelector('.rels'); if (!top.contains(c) && top.getBoundingClientRect().top < 0) document.body.classList.add('lift'); }); });
+const zone = e => dragging ? e.target.closest?.('[data-ver]') : null;
+document.addEventListener('dragover', e => { const z = zone(e); for (const o of document.querySelectorAll('.over')) if (o !== z) o.classList.remove('over');
+  if (z) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; z.classList.add('over'); } });
+document.addEventListener('drop', e => { const z = zone(e); if (z) { e.preventDefault(); put(dragging, z.dataset.ver); } });
+document.addEventListener('dragend', () => { dragging = ''; document.body.classList.remove('dragging', 'lift'); if (last) render(last); });
+document.addEventListener('change', e => { const b = e.target.dataset?.pick; if (b) { put(b, e.target.value); e.target.blur(); } });
+document.addEventListener('click', e => { const d = e.target.dataset || {}; if (d.free) put(d.free, ''); else if (d.lock) put(d.lock, d.to); });
+const card = (x, meta, tag, tagKind, detail) => `<div class="card"${grab(x)}>${name(x)}` +
+  (meta ? `<div class="m">${esc(meta)}</div>` : '') + (tag ? `<span class="v ${tagKind}">${esc(tag)}</span>` : '') + lock(x) + (x.time || '') + pick(x) +
+  (detail ? `<details data-k="${esc(x.branch + (x.when || ''))}"><summary>Detail</summary>${hashes(detail)}</details>` : '') + '</div>';
+const fill = (id, nid, html, n, empty) => { $(id).innerHTML = html || `<div class="empty">${empty}</div>`; $(nid).textContent = n || ''; };
+
+function render(s) {
+  if (dragging || document.activeElement?.dataset?.pick) return tick();   // don't redraw what you're holding or choosing from
+  const open = new Set([...document.querySelectorAll('details[open]')].map(d => d.dataset.k));   // keep what you opened
+  const repo = s.repo || 'Repository';
+  $('title').textContent = repo + ' release pipeline';
+  document.title = repo + ' pipeline';
+  const queue = s.queue || [], hist = s.history || [], testing = [].concat(s.testing || []), working = s.working || [];
+  $('plan').textContent = s.plan || '';
+  // Which release each branch is expected in, and when (the watcher's forecast; the local copy only).
+  frozen = misses > 1;
+  const rels = s.releases || [];
+  for (const r of rels) for (const x of [...queue, ...testing, ...working]) if (r.branches.includes(x.branch)) { x.pin = r.pinned?.includes(x.branch) ? r.version : ''; x.in = r.version; x.expect = 'expected in ' + r.version; }
+  const items = [...testing, ...queue, ...working], places = [...rels.filter(r => r.open).map(r => r.version), s.after].filter(Boolean);
+  for (const x of testing) x.stage = 'testing';
+  for (const x of queue) { x.stage = 'queued'; if (x.release !== false) x.move = places; }
+  for (const x of working) { x.stage = (s.waiting || []).some(w => w.sessionId === x.sessionId) ? 'needs input' : 'in progress'; x.move = places; }
+  // The three boxes at the top, then one row for each release after the next one.
+  const out = hist.filter(h => h.outcome === 'released ' + s.latest), n = rels[0];
+  const starts = r => count(r.start, 'tests start in ', '', 'tests start any moment');
+  $('facts').hidden = false;
+  $('fL').textContent = s.latest || 'None yet'; $('fLs').textContent = out.length ? ago(out[0].when) + ', with ' + changes(out.length) : '';
+  $('fLl').innerHTML = out.map(h => `<li><span>${esc(h.title || h.branch)}</span></li>`).join('');
+  $('fNbox').classList.toggle('now', !!n?.running);
+  $('fN').innerHTML = n ? `<span>${esc(n.version)}</span>${count(n.at, '', '', n.running ? '' : 'any moment')}` : 'None planned';
+  // While it tests, the bar is the run. Before that, it fills from when the first of its work began, or from the last release if that's later.
+  const began = n && Math.max(Date.parse(out[0]?.when) || 0, Math.min(...[...queue, ...working].filter(x => n.branches.includes(x.branch)).map(x => Date.parse(x.since) || Infinity)));
+  $('fNb').innerHTML = !n ? '' : n.running ? bar(n.start, n.at, n.version + ' tests') : bar(new Date(Number.isFinite(began) ? began : Date.parse(s.updated)).toISOString(), n.at, 'Progress to ' + n.version);
+  $('fNs').innerHTML = n ? (n.running ? 'Testing ' + changes(n.branches.length) : changes(n.branches.length) + ', ' + starts(n)) + `. Expected about ${clock(n.at)}.` + heldFor(n, items) : testing.length ? 'This run needs no release.' : 'Nothing is queued or due.';
+  $('fNl').innerHTML = n ? list(n, items) : '';
+  if (n?.open && pinnable()) $('fNbox').dataset.ver = n.version; else delete $('fNbox').dataset.ver;
+  $('after').textContent = s.after ? 'A later release, ' + s.after : ''; $('after').dataset.ver = s.after || '';
+  const told = s.pinNote && Date.now() - Date.parse(s.pinNote.at) < 120000 ? s.pinNote : null;
+  $('note').textContent = local && Date.now() - local.at < 30000 && !(told && Date.parse(told.at) > local.at) ? local.text : told ? told.text : '';
+  $('next').innerHTML = rels.slice(1).map(r => `<div class="rel-row"${r.open && pinnable() ? ` data-ver="${esc(r.version)}"` : ''}><div class="h"><span>Then ${esc(r.version)}</span>${count(r.at, '', '', 'any moment')}</div><div class="sub">${changes(r.branches.length)}, ${starts(r)}. Expected about ${clock(r.at)}.${heldFor(r, items)}</div><ul class="list">${list(r, items)}</ul></div>`).join('');
+  for (const w of working) if (w.status === 'busy' && w.due) w.time = `<div class="t">${count(w.due, '', ' left', '')}</div>` + bar(w.since, w.due, w.title || w.branch);
+  for (const r of rels) {
+    for (const q of queue) if (r.branches.includes(q.branch)) q.time = `<div class="t">${count(r.start, 'tests start in ', '', 'tests start any moment')}</div>` + bar(q.since, r.start, 'Wait for ' + r.version);
+    if (r.running) for (const t of testing) t.time = `<div class="t">${count(r.at, '', ' left', '')}</div>` + bar(r.start, r.at, t.title || t.branch);
+  }
+  const held = q => testing.length ? 'waiting for this run' : s.holding ? 'held to share a release' : 'up next';
+  // Per branch, its newest outcome decides its lane; a branch queued again leaves "Needs a fix".
+  const latest = new Map();
+  for (const h of hist) if (!latest.has(h.branch)) latest.set(h.branch, h);
+  const live = new Set([...queue, ...testing].map(q => q.branch));
+  const fix = [...latest.values()].filter(h => kind(h.outcome) === 'bad' && !live.has(h.branch));
+  const weekAgo = Date.now() - 7 * 864e5;
+  const done = hist.filter(h => /^(released|merged)/.test(h.outcome)).slice(0, 8);
+  // Needs input: work whose session waits for you moves here from In progress. A waiting session with no work
+  // registered gets a card of its own.
+  const waiting = (s.waiting || []).filter(w => sessionUrl(w.sessionId)), blocked = [];
+  for (const q of waiting) { const mine = working.filter(w => w.sessionId === q.sessionId && w.status !== 'aside');
+    for (const x of mine.length ? mine : [{...q, title: q.title || worker(q)}]) { x.needs = true; blocked.push(x); } }
+  const going = working.filter(w => !w.needs);
+  fill('lI', 'nI', blocked.map(x => card({...x, time: ''}, [x.since && 'started ' + ago(x.since), urgent(x)].filter(Boolean).join(' · '))).join(''), blocked.length, 'Nothing waits for you.');
+  fill('lW', 'nW', going.map(w => card(w, ['started ' + ago(w.since), urgent(w)].filter(Boolean).join(' · '), due(w), w.status === 'busy' ? 'run' : 'mer')).join(''), going.length, working.length ? 'All of it waits for you.' : 'No work registered.');
+  fill('lQ', 'nQ', queue.map(q => card(q, [urgent(q), 'queued ' + ago(q.since)].filter(Boolean).join(' · '), held(q), 'mer')).join(''), queue.length, 'Nothing queued.');
+  fill('lT', 'nT', testing.map(t => card(t, ['started ' + ago(t.since)].filter(Boolean).join(' · '), 'testing', 'run')).join(''), testing.length, 'Idle.');
+  fill('lF', 'nF', fix.map(h => card(h, ago(h.when), h.outcome, 'bad', h.detail)).join(''), fix.length, 'Nothing needs you.');
+  fill('lD', 'nD', done.map(h => card(h, ago(h.when), h.outcome, kind(h.outcome), h.detail)).join(''), done.length, 'Nothing finished yet.');
+  $('cW').textContent = going.length; $('cI').textContent = blocked.length; $('cQ').textContent = queue.length; $('cT').textContent = testing.length; $('cF').textContent = fix.length;
+  $('cR').textContent = new Set(hist.filter(h => /^released/.test(h.outcome) && Date.parse(h.when) > weekAgo).map(h => h.outcome)).size;
+  $('log').innerHTML = hist.slice(0, 40).map(h => `<tr><td class="t">${when(h.when)}</td><td>${h.title ? esc(h.title) + '<div class="sub">' + branchLink(h.branch) + '</div>' : branchLink(h.branch)}</td>` +
+    `<td><span class="v ${kind(h.outcome)}">${esc(h.outcome)}</span></td><td>${sessionLink(h)}</td><td>${hashes(h.detail)}</td></tr>`).join('') ||
+    '<tr><td colspan="5">No integrations yet.</td></tr>';
+  // Pre-releases: private test builds, never public. Asked, building, then built or failed.
+  $('pre').innerHTML = (s.prereleases || []).map(p => `<tr><td class="t">${when(p.when)}</td><td>${esc(p.version || '')}</td><td>${branchLink(p.branch)}</td>` +
+    `<td><span class="v ${p.state === 'built' ? 'rel' : /^(failed|refused)$/.test(p.state) ? 'bad' : p.state === 'asked' ? 'mer' : 'run'}">${esc(p.state)}</span></td>` +
+    `<td>${/^https:/.test(p.detail || '') ? `<a href="${esc(p.detail)}">Drive</a>` : esc(p.detail || '')}</td></tr>`).join('') ||
+    '<tr><td colspan="5">No pre-releases.</td></tr>';
+  $('foot').innerHTML = 'Written by the release watcher on the build machine whenever something changes. ' + (s.cycle ? 'A release with one change typically takes ' + s.cycle + ' minutes, and the estimate follows each step of a run. ' : '') + (s.drive ? 'In Google Drive: ' + esc(s.drive) + '. ' : '') + (s.main ? esc(s.trunk || 'main') + ' is at ' + hashes(s.main) + '.' : '');
+  for (const a of document.querySelectorAll('[data-b] a')) a.draggable = false;   // so a drag takes the card, not its link
+  for (const d of document.querySelectorAll('details')) if (open.has(d.dataset.k)) d.open = true;
+  $('frozen').innerHTML = !frozen ? '' : location.protocol === 'data:' ? `This is a frozen copy from ${clock(s.checked)}. It can't update here. <a href="${esc(s.live)}">Open the live board</a>` :
+    `Not updating since ${clock(s.checked)}: the release watcher isn't answering. Still trying.`;
+  $('fDs').textContent = 'Last change ' + ago(s.updated) + '.';
+  tick();
+}
+
+if (window.__BOARD__) {
+  // The live board: .pipeline/board.html, opened as a file or served by the watcher for Claude's browser pane. Its data is built in, then loaded again from board-data.js beside it every 15
+  // seconds without reloading the page. A script tag, because browsers block fetch() of local files.
+  last = window.__BOARD__; render(last);
+  const pull = () => {
+    const s = document.createElement('script');
+    s.src = 'board-data.js?' + Date.now();
+    s.onload = () => { s.remove(); misses = 0; const was = last.page; last = window.__BOARD__; if (last.page !== was) location.reload(); else render(last); };
+    s.onerror = () => { s.remove(); misses++; render(last); };   // one miss is a file mid-write; more is a viewer that can't
+    document.head.append(s);
+  };
+  window.pullBoard = pull; pull(); setInterval(pull, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });   // fresh when you switch back
+} else {
+  // Opened by itself, this file is only the template. Go to the board the watcher fills in, where the viewer allows it.
+  $('title').textContent = 'This is the board\'s template';
+  $('sub').textContent = 'The live board is .pipeline/board.html in the project, or the "Release dashboard" shortcut beside it.';
+}
+setInterval(tick, 1000);
+setInterval(() => { if (last) render(last); }, 60000);   // keeps the "min ago" times fresh
+}
+</script>
+</body>
+</html>

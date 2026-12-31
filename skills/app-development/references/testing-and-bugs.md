@@ -191,6 +191,15 @@ flakiness.
   each strengthened check should pass on the right behaviour and fail on the escape it used to allow.
   Run these with the unit tests on every change to the harness (`parallel-development.md` §5): the
   journey itself runs too rarely to be the first place a harness mistake shows.
+- **Stop when the script leaves the screen it was working on.** Before each tap, see that it's still the screen the step is
+  about. **Why:** a script that taps on elsewhere changes settings nobody asked for, and fails far from the cause.
+- **After an update, a value that is gone is a failure.** Compare label by label. The one exception: a label the new version
+  renamed, when the same number stands under the new name. List those renames, so that nobody has to guess.
+- **A page that finished loading and says something else is the app's failure, on a busy computer too.** Only what never
+  finished loading may be put down to the computer.
+- **Start from a saved, set-up state,** and build it from nothing once a month. Setting two devices up through the app's own
+  screens can take longer than the test. **Why monthly:** a saved state never tests the first run, and grows older than any
+  real user's.
 - **The script prints its own totals and exits non-zero on any failure.** Report those numbers;
   a count given from memory was wrong by two. Commit the output beside the scenario.
 - **Rewrite a journey script rather than patch it with layers of `sed`**, and read `git diff`

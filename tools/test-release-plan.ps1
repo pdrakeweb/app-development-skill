@@ -46,6 +46,12 @@ Check 'failed batch: the asap one first' (D @((Q a 'normal' 0 $true $true), (Q b
 Check 'even an asap arrival due in 12 does not hold two branches' (D @((Q a), (Q b)) @((W x 12 'asap'))) 'go a,b'
 Check 'an asap arrival due in 8 holds three branches' (D @((Q a), (Q b), (Q c)) @((W x 8 'asap'))) 'wait x'
 
+# A failed batch comes back in halves: Solo is the largest group.
+Check 'retry: half of a failed batch of four' (D @((Q a 'normal' 0 $true 2), (Q b 'normal' 0 $true 2), (Q c 'normal' 0 $true 2), (Q d 'normal' 0 $true 2)) @()) 'go a,b'
+Check 'retry: then each alone' (D @((Q a 'normal' 0 $true 1), (Q b 'normal' 0 $true 1), (Q c)) @()) 'go a'
+Check 'retry: a half goes ahead of the release in line' (Get-ReleaseDecision @((Q a 'normal' 0 $true 2), (Q b 'normal' 0 $true 2)) @() 10).Jump $true
+Check 'retry: fewer left than the half' (D @((Q a 'normal' 0 $true 3)) @()) 'go a'
+Check 'retry: the urgent one is in the first half' (D @((Q a 'normal' 0 $true 2), (Q b 'normal' 0 $true 2), (Q c 'asap' 0 $true 2)) @()) 'go c,a'
 # The settle time is off unless asked for: the checks above run without it.
 function S($q, $in = @(), $now = $false) { Show (Get-ReleaseDecision $q $in 10 $now 2 6) }
 Check 'settle: a new branch waits' (S @((Q a 'normal' 1))) 'wait a'
