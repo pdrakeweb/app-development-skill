@@ -11,7 +11,7 @@ ids you don't want in the repository. No secret goes in either file.
 | `trunk`, `remote` | `main`, `origin` | The branch everything lands on, and where the queue lives |
 | `test` | none | The whole test suite, one PowerShell command line |
 | `kit` | none | A platform skill whose `pipeline/` folder has ready scripts. `{kit}` in any command is that folder |
-| `worktrees.dir`, `.copy`, `.ignored` | `.claude/worktrees`, none, none | Where worktrees are; files a build needs that git ignores, copied into the ones the pipeline makes; patterns of ignored files that can be made again. A worktree with any other ignored file is kept, whoever cleans up |
+| `worktrees.dir`, `.copy`, `.ignored` | `.claude/worktrees`, none, none | Where worktrees are; files a build needs that git ignores, copied into the ones the pipeline makes; patterns of ignored files that can be made again. A worktree with any other ignored file is kept, and so is one whose copied file differs from the main checkout's |
 | `guards` | none | `{ "path", "why" }`: while a file is in that folder, nothing runs. For a folder that would start a paid test |
 | `protected` | none | Path patterns whose conflicts the coordinator never resolves |
 | `trailers` | none | `{ "paths", "trailer", "why", "pass", "owed" }`: a change there needs that line in a commit message |

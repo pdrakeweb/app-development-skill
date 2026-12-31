@@ -24,26 +24,23 @@ function G { $out = @(git @args 2>&1 | ForEach-Object { "$_" }); $script:code = 
 function Must { $out = G @args; if ($script:code) { throw "git $($args -join ' '): $($out -join ' ')" }; $out }
 $lines = [Collections.Generic.List[string]]::new()
 function Say($branch, $outcome, $detail) { $lines.Add("$((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss'))Z | $branch | $outcome | $detail") }
-function Stop-Here { New-Item -ItemType Directory -Force (Split-Path $history) | Out-Null; Add-Content $history $lines; $lines; exit 0 }
+function Stop-Here { New-Item -ItemType Directory -Force (Split-Path $history) | Out-Null; Add-Content $history $lines; $null = New-Item -Force "$logs/ENDED"; $lines; exit 0 }
 
 $ts = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ'); $logs = ".pipeline/logs/integrate-$ts"; New-Item -ItemType Directory -Force $logs | Out-Null
-$ready = P preflight
+$ready = P preflight -Logs $logs
 if ($code) { Say '-' 'skipped' "$ready"; Stop-Here }
 $null = "$ready" -match 'trunk (?<t>\S+) on (?<r>\S+)$'; $trunk = $Matches.t; $remote = $Matches.r
 $null = Must fetch $remote --prune --no-tags "+refs/heads/${trunk}:refs/remotes/$remote/$trunk" '+refs/tags/ready/*:refs/app-pipeline/ready/*'
 $null = G fetch $remote --no-tags 'refs/tags/v*:refs/tags/v*'
 $null = Must merge --ff-only "$remote/$trunk"
-$ready = P preflight; if ($code) { Say '-' 'skipped' "$ready"; Stop-Here }
+$ready = P preflight -Logs $logs; if ($code) { Say '-' 'skipped' "$ready"; Stop-Here }
 $base = "$(Must rev-parse HEAD)"; $merged = @()
 
 # True when the push arrived. If not, nothing of the batch stays on the trunk, and it's tried again.
 function Push-Trunk([string]$tag) {
-    $said = if ($tag) { G push --atomic $remote $trunk $tag } else { G push $remote $trunk }
+    $said = if ($tag) { P push -Base $base -Tag $tag } else { P push -Base $base }
     if (-not $code) { return $true }
-    $null = G fetch $remote --no-tags "+refs/heads/${trunk}:refs/remotes/$remote/$trunk"
-    if (-not $code) { $null = G merge-base --is-ancestor HEAD "$remote/$trunk"; if (-not $code) { return $true } }
-    if ($tag) { $null = Must tag -d $tag }
-    $null = Must reset --keep $base; foreach ($b in $merged) { Say $b.Branch 'infra' "the push failed: $($said[0])" }
+    foreach ($b in $merged) { Say $b.Branch 'infra' "$said" }
     $false
 }
 function Write-Report($b, $step, $reverted, $why) {

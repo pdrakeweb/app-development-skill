@@ -54,6 +54,7 @@ start it; you don't, unless they ask.
 | What's going on? | `status` (it prints the dashboard's address while the watcher runs) |
 | Start the watcher | `watch` in a terminal that stays open, or `autostart -On -StartNow` for every sign-in |
 | Stop it | `stop`. It waits for a running integration. Never end the process or its task by hand |
+| Restart it | `stop`, then `autostart -On -StartNow`. That waits until the old one is gone, and says which process runs now |
 | Start at sign-in, or don't | `autostart -On`, `autostart -Off`. `autostart` alone says what's registered |
 | Release what's queued now | `work release-now` |
 | Run every test on the next release | `work super`; `work super -Off` takes it back. `tests -Last` says when all of it last passed |
@@ -83,6 +84,13 @@ the sign-in tasks, the launcher, the settings and the marked blocks. It keeps ev
   tripped. Fix that; the watcher goes on by itself.
 - **"The last run got too little of this computer":** nothing is wrong with the change. It runs again by itself once the computer is
   calmer, or at once with `work release-now`. See what is using it: another project's build, devices left running, a game.
+- **"N commits on main aren't on origin/main":** push them, or take them off. The watcher does neither with anyone's own commit.
+  What a crashed run of its own left, it takes off itself (`REPAIR:` in `watcher.log`), and the branches stay queued.
+- **"Someone integrates by hand":** a run by hand hasn't ended. One that was broken off counts for 10 more minutes, or until you make
+  an empty `ENDED` file in the log folder it names.
+- **A merged worktree is kept, "may be the only copy":** it has an ignored file that's nowhere else, or a copied one that was
+  changed. Save it or delete it, then `remove-worktree <branch>`.
+- **`NOT STARTED` or `NOT RUNNING` from `autostart`:** `stop`, then look in `watcher.log`, then start it again.
 - **A branch stays queued and is left out:** its run ended twice without an answer. Read the newest `.pipeline/logs/claude-*.log`,
   then queue a new commit or delete its tag.
 - **The dashboard doesn't answer:** `status` says whether the watcher runs. `watcher.log` says if another program has the port

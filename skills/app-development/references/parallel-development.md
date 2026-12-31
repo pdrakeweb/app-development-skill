@@ -407,7 +407,7 @@ from `main`, so its HEAD is in `main` too.
 - The newest of them was last active at least 24 hours ago. An archived session can be restored.
 - Its HEAD is in `main`, and `git status` shows no change and no untracked file.
 - The only ignored files are ones that come back by themselves: build output, tool caches, and what
-  `.worktreeinclude` copied in. Anything else could be the only copy of something.
+  `.worktreeinclude` copied in, **while it's still the same as the original**. Anything else could be the only copy of something.
 
 **Run it by hand from the coordinator's desktop session, as a dry run first.** **Why:** only the desktop app
 knows which sessions are archived. The coordinator saves its session list, archived ones included, to a file
@@ -1177,7 +1177,7 @@ Then do steps 8 to 10 below; it has a command for each.
 | Register, queue, plan; one branch, a batch, a failed batch in halves; a failed branch sent back, fixed and released with its first attempt; a conflict; the machine's own fault; a missing trailer; a minor release | The same rehearsal, with the real watcher, scripts and git, and **a stand-in for Claude that follows the runbook mechanically** |
 | Two projects at once, the board, release locks, a settings change taken up by a running watcher, stopping one of the two | The same rehearsal; a card dragged with a real mouse in a browser |
 | The pre-release lane, the fixer's start, telling an open session | The same rehearsal, with stand-ins for the build and Claude |
-| Starting at sign-in | The task was registered, read back and removed. **It has not been through a real sign-in** |
+| Starting at sign-in | The task was registered, started, stopped, started again at once and removed, with one watcher each time. **It has not been through a real sign-in** |
 | Device tests in three layers (§4): chosen from the changed files, every feature suite for a path with no rule; a run starved by the computer tried again without counting, and nobody sent back; a worker's run making way | The same rehearsal and tests, with **scripts in place of devices**. The reference implementation has run its own version of this on real ones |
 | Levels, the suite's plan, trailers, version bump, Drive's tidy rules and upload check | Tests (`tools/test-pipeline-parts.ps1`). **No real Google account has been used with this copy** |
 | **A real Claude following the `integrate` skill** | **Not yet.** The first batch in a project is that test: watch it, on something small |
@@ -1238,7 +1238,9 @@ started with.
    - **Wait until the old process has exited** before starting the new one. **Why:** started too soon,
      the new one died at once, twice, with "No process is on the other end of the pipe" from git. A
      second start worked.
-   - **Stopping its scheduled task can leave the old process running** (§13). Look for the process, not the task.
+   - **Stopping its scheduled task can leave the old process running** (§13), for seconds or for good. Look for the process, not
+     the task. **Why:** a start straight after the stop left no watcher at all, and only a second one did.
+   - **Then confirm that one new process runs.** A start that says nothing proves nothing.
    - Restart only between runs: the integration lock free, nothing building.
 
 **A merge can change the watcher too.** It reads its script only when it starts, so after a release that changed
@@ -1272,17 +1274,19 @@ Every one of these happened while building the reference implementation.
 
 - **`git merge --ff-only origin/main` succeeds when the local trunk is ahead.** So a merge that a crashed run left there counts
   as "already merged", and the next push takes it out untested, with any commit of the owner's own. Refuse to start unless
-  `git rev-list --count origin/main..main` is 0, after the fetch too. After a push that fails for any reason, take the commits off again.
+  `git rev-list --count origin/main..main` is 0, after the fetch too. After a push that fails for any reason, take the commits and the tag off again, with a script: prose for a rare
+  failure is never rehearsed.
 - **A coordinator that crashes or hangs needs cleaning up after:** abort its merge, take off what it never pushed, and only that. Know
   its commits by their messages and the time it started. Give it a time limit.
 - **A branch sent back twice has two layers of reverts.** The second failure also reverts the reapply (`Revert "Reapply "...`). Undo every
   revert that still holds, newest first, or the third attempt ships half the feature.
-- **A run by hand holds no lock** between its commands. The watcher looks for its fresh log folder too, once it has the lock.
+- **A run by hand holds no lock** between its commands. The watcher looks for its log folder too, once it has the lock, and so does a
+  second run by hand. It's over when it says so in that folder, not when the folder is quiet: tests can wait an hour without a word.
 
 ### Worktrees and roles
 
 - **`git worktree remove` deletes ignored files without a word,** a worker's `.env` too. Look with `git status --ignored` first, and keep
-  the worktree if anything can't be made again.
+  the worktree if anything can't be made again. A copied `.env` counts as made again only while it's the same as the original.
 - **`.worktreeinclude` applies only to worktrees Claude Code creates,** not to a plain
   `git worktree add`. A script that makes one (the fixer) copies those files itself.
 - **Workers read `CLAUDE.md` from committed `main`.** Commit the pipeline before spawning any.

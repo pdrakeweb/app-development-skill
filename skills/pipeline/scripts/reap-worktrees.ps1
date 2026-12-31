@@ -12,7 +12,7 @@
 #   - the newest of those sessions was last active at least -MinHours ago (24: an archived session can be restored)
 #   - its HEAD is already in the trunk, and `git status` shows no change and no untracked file
 #   - the only ignored files are ones that can be made again: common build output, the files the project copies into each
-#     worktree (worktrees.copy) and what it lists itself (worktrees.ignored). Anything else is skipped.
+#     worktree (worktrees.copy) while they're unchanged, and what it lists itself (worktrees.ignored). Anything else is skipped.
 # Left alone always: bridge-* (the Remote Control server owns them). A branch checked out there goes with it, with
 # `git branch -d`, so only if it is already in the trunk.
 # Runs only when no integration is running: it holds the integration lock while it removes.
