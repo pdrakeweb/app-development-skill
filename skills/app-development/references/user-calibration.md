@@ -35,6 +35,11 @@ worked examples; it is named in the platform skill's `SKILL.md` (e.g. for Androi
 **This is Q0 of the intake interview** (`intake-interview.md`) — before "what is this app for",
 because it changes how every later question gets worded.
 
+**Don't ask what you already know.** When their profile, saved memory or earlier messages say what they do,
+take the level from that, tell them in one line (*"I'll skip the programming basics, going by your profile"*),
+and go on to Q1. Ask when you have nothing reliable, or when you know one axis and not the other (§4). A
+name, a job title in someone else's message or fluent writing isn't evidence.
+
 Ask it as a *tuning* question, never as a test. Nobody should feel screened:
 
 > Before we start — how much software or <platform> experience do you have? I'll match how much I

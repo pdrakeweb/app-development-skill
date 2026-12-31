@@ -52,6 +52,16 @@ else
   printf '      pwsh not installed - skipping the release plan test\n'
 fi
 
+# ---- interview check ---------------------------------------------------------
+head_ "Interview check"
+# Passes a settled record, and fails on each way a question can get lost.
+bash -n "$SKILL_DIR/scripts/interview-check.sh" || bad "syntax: interview-check.sh"
+if out="$(bash tools/test-interview-check.sh)"; then
+  ok "interview check ($(printf '%s\n' "$out" | grep -c '^ok') checks)"
+else
+  bad "interview check:"; printf '%s\n' "$out" | grep -v '^ok' | sed 's/^/        /'
+fi
+
 # ---- phone status ------------------------------------------------------------
 head_ "Phone status"
 # Its pure half: the summary, what counts as a change, when to send. No gh, no network.

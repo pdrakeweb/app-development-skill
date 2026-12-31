@@ -54,17 +54,21 @@ merge the stack, retarget each to main first, in order.
 
 ## Phase 0 · Interview
 
-**Artifact:** the audience level (Q0) plus the answered question set, in the conversation.
+**Artifact:** the audience level (Q0) plus the interview record: one row per question, saying whether it was
+asked, inferred or skipped, and why (`intake-interview.md`, The interview record).
 **Reference:** `intake-interview.md`, and `user-calibration.md` for Q0.
 **Do not start:** any scaffold, any dependency choice, any repo.
 
-**Ask Q0 first, on its own.** It sets how every later question is worded, how much you explain, and
-how much you decide rather than ask. At novice levels ask *fewer* questions and decide more, saying
-plainly what you picked — the questions that always need their judgement are Q1 (what it's for),
-Q7 (data sensitivity), Q9 (the invariant) and Q10 (who gets it).
+**Settle Q0 first:** infer it when their profile or earlier messages already say it, otherwise ask it on
+its own. It sets how every later question is worded, how much you explain, and how much you decide rather
+than ask. At novice levels ask *fewer* questions and decide more, saying plainly what you picked — the
+questions that always need their judgement are Q1 (what it's for), Q7 (data sensitivity), Q9 (the
+invariant), Q10 (who gets it) and the two closing questions.
 
 **Exit gate:** the answers played back as a summary — in their register, not yours — and explicitly
-confirmed.
+confirmed, and `bash ${CLAUDE_SKILL_DIR}/scripts/interview-check.sh <record>` exits 0. Approving the spec
+later doesn't stand in for either. A project already past this phase doesn't go back for the record; settle
+any of Q1, Q9 and the closing questions that were never asked, and write them into the spec.
 
 ---
 
@@ -100,7 +104,8 @@ worked, in this order:
 9. **Needs a decision, not a guess** — every open question, unresolved, attributed to the user.
 10. **Answered, so nobody re-opens it** — decisions already made, with their reasons.
 
-Companion artifacts, created here when the interview called for them:
+Companion artifacts. `docs/INTERVIEW.md` (the record), `docs/DECISIONS.md`, the intent documents and
+`CLAUDE.md` are always written; the others when the interview called for them:
 
 - **`docs/DECISIONS.md`** — one line per decision, in the order made, never rewritten (a changed
   decision gets a new line that replaces the old one). Each line says **where the decision came
@@ -148,7 +153,12 @@ Companion artifacts, created here when the interview called for them:
 `docs/DESIGN_TOKENS.md` and any mockups are **Phase 1b's** artifacts, not this phase's — the spec
 says what the app is, design decides what it looks like.
 
-**Exit gate:** the user has confirmed the spec in a reply after it was presented to them — particularly §8 and §9.
+**Exit gate:** the user has confirmed the spec in a reply after it was presented to them — particularly §8 and
+§9 — and `bash ${CLAUDE_SKILL_DIR}/scripts/interview-check.sh docs/INTERVIEW.md --docs .` exits 0. That run
+also fails when the spec, `DECISIONS.md`, the intent documents, an ADR or `CLAUDE.md` is missing. One left out
+on purpose gets a `D <name>` row in the record, Skipped, with the reason (`D adr`, "nothing here is expensive
+to reverse"). **Why:** the project that lost four interview questions also started coding with no decision log
+and no intent documents, and nothing had failed.
 
 ---
 
