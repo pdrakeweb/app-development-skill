@@ -63,6 +63,7 @@ start it; you don't, unless they ask.
 | Remove finished worktrees | Save the app's session list as JSON, then `reap-worktrees -SessionsFile <file>`; `-Remove` once the dry run looks right |
 
 A change to `.claude/pipeline.json` or an update of the plugin takes effect by itself: the watcher starts again between runs.
+It can't see an edit made in place to the scripts themselves: then `stop`, see in `status` that it isn't running, and start it.
 
 ## Two projects on one computer
 

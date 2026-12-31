@@ -34,6 +34,9 @@ Features are built in parallel, one session per worktree. `PIPE` below is `pwsh 
   integration, and makes way when one starts (exit 2: run it again afterwards). The two would starve each other.
 - **A new folder of the app gets a rule** in `.claude/pipeline.json` (`suite.rules`) in the same change. Without one, every minor release
   that touches it runs every feature suite.
+- **You changed a script the release itself runs** (a check, the smoke test, anything the pipeline calls)? Run it for real before you
+  queue: `PIPE check-scripts`, then `PIPE yield -Run "pwsh -NoProfile -File .claude/pipeline.ps1 suite -Full -Release -LogDir
+  .pipeline/logs/try"`, smoke test included. Its merge counts as tooling, so nothing else runs it before the next release does.
 - **Never change the version** or make a release: the coordinator does both.
 - **When the work is done and the tests pass:**
   1. Commit everything. Leave no uncommitted changes.

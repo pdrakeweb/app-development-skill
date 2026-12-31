@@ -117,6 +117,8 @@ try {
     Has 'work: refused in the main checkout' (Pipe $A work start -Minutes 5 -Summary 'Not from here please') 'worktree of its own'
     'x' | Set-Content "$w/src/loose.txt"; Has 'work: nothing loose is queued' (Pipe $w work queue) 'NOT QUEUED: Commit or remove'; Remove-Item "$w/src/loose.txt"
     Has 'work: tests in one line' (Pipe $w test) '^PASS \(\d+s\): 3 tests passed'
+    Has "work: this project's own scripts" (Pipe $w check-scripts) '^PASS: \d+ scripts'
+    Has 'work: the release checks for real, by hand' (Pipe $w yield -Run 'pwsh -NoProfile -File .claude/pipeline.ps1 suite -Full -Release -LogDir .pipeline/logs/try') 'SUITE PASSED in .*: tests, build, device'
     $sha = "$(G $w rev-parse HEAD)"; $said = Pipe $w work queue
     Has 'work: queued, on a fresh branch' $said 'Queued red at[\s\S]*now on red-n2'
     Check 'work: the tag names that commit' ("$(G $A ls-remote origin refs/tags/ready/red)" -match $sha)

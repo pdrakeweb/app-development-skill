@@ -10,6 +10,21 @@ function Check([string]$name, $got, $want = $true) { if ("$got" -eq "$want") { W
 
 function Has2([string]$name, $text, [string]$pattern) { Check $name $(if ("$($text -join "`n")" -match $pattern) { 'yes' } else { "$text" }) 'yes' }
 
+# ---- scripts that overwrite their own parameters ----
+$Scan = Join-Path $S 'check-scripts.ps1'; $C = Join-Path ([IO.Path]::GetTempPath()) "check-scripts-$PID"; New-Item -ItemType Directory $C | Out-Null
+try {
+    function Scan([string]$code, [string]$lib) { Set-Content "$C/a.ps1" $code; Set-Content "$C/lib.ps1" "$lib"; $said = @(& pwsh -NoProfile -File $Scan -Path "$C/a.ps1" 6>&1); "$LASTEXITCODE $($said[0] -replace '^\S*a\.ps1:')" }
+    Check 'scripts: a variable that is really a switch' (Scan "param([switch]`$Full)`nif (`$Full) { 1 }`n`$full = @(1, 2)") '1 3: $full is the parameter $Full, a switch'
+    Check 'scripts: in a loop, and in a block' (Scan "param([int]`$File)`n1 | ForEach-Object { foreach (`$file in 1, 2) { } }") '1 2: $file is the parameter $File'
+    Check 'scripts: with the same capitals, a list in a switch' (Scan "param([switch]`$All)`n`$All = Get-ChildItem") "1 2: the switch `$All is given something that isn't true or false"
+    Has2 'scripts: from one it dot-sources' (Scan "param([int]`$Limit)`n. (Join-Path `$PSScriptRoot 'lib.ps1')" "`n`$limit = 5") '^1 1: lib\.ps1:2 sets \$limit'
+    Check 'scripts: in a function with parameters of its own' (Scan "function F([switch]`$On) { `$on = 'x' }") '1 1: $on is the parameter $On, a switch'
+    Has2 'scripts: one that does not parse' (Scan 'if (') '^1 1: '
+    Has2 'scripts: what is meant passes' (Scan "param([string[]]`$Path, [switch]`$All)`n`$Path = @(`$Path -split ','); `$All = `$Path.Count -gt 1; function G { `$path = 1 }; `$other = { param(`$x) `$all = `$x }") '^0 PASS'
+    $said = @(& pwsh -NoProfile -File $Scan -Path (Split-Path $PSScriptRoot -Parent) 6>&1)
+    Has2 'scripts: none in this repository does' $said '^PASS'
+} finally { Remove-Item $C -Recurse -Force }
+
 # ---- settings ----
 $d = Get-DefaultSettings
 Check 'the defaults are valid' @(Test-Settings $d).Count 0

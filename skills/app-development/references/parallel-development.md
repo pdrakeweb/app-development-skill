@@ -526,6 +526,14 @@ takes under a minute, and a release about ten.
   (one that checks the harness's button labels, for instance). **Why:** the full journey runs only on
   minor and major releases (§4). A mistake in the harness otherwise first shows there, where it
   either blocks the release or sends a good feature back.
+- **A change to the release scripts themselves is run for real before it's queued, smoke test included.**
+  **Why:** its merge looks like tooling only, so no check runs, and the next release is its first run. One such
+  merge stopped every release until it was found: a script with a `[switch]$Full` parameter assigned a list to `$full`,
+  which PowerShell takes for the same variable. Parsing doesn't find that. **Have a check look for variables
+  that collide with a parameter** (the shipped `check-scripts`), in every script and what it dot-sources.
+- **Builds may go through one queue for the whole computer.** Waiting there isn't building: keep it out of
+  build times and estimates, and out of any limit that calls a build stuck. The queue's own trouble is exit
+  code 2, never a failed test.
 - Write down what ran and why (`PLAN.txt`), and whether the change reaches the app (`RELEASE.txt`).
   The runbook reads the second to decide whether to release.
 - **Give it a plan-only mode.** The watcher asks the same rules whether a queued branch needs a
@@ -1206,10 +1214,14 @@ started with.
    - **Wait until the old process has exited** before starting the new one. **Why:** started too soon,
      the new one died at once, twice, with "No process is on the other end of the pipe" from git. A
      second start worked.
+   - **Stopping its scheduled task can leave the old process running** (§13). Look for the process, not the task.
    - Restart only between runs: the integration lock free, nothing building.
 
+**A merge can change the watcher too.** It reads its script only when it starts, so after a release that changed
+it, restart it the same way, between runs. Until then the fix is merged and not running.
+
 **The shipped copy** starts itself again when its settings or the plugin change, only between runs, so steps 2
-and 7 are for a pipeline of your own.
+and 7 and the restart after a merge are for a pipeline of your own.
 
 **In the reference implementation:** `CLAUDE.md` ("Your role: check this first"), `.claude/commands/integrate.md`,
 `.claude/watch-releases.ps1`, `.claude/start-remote-server.ps1`, `.claude/stop-services.ps1`,

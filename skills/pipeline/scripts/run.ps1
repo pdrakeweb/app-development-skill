@@ -10,6 +10,7 @@ $table = [ordered]@{
     'doc'             = @('worker', 'doc.ps1', 'read a big Markdown file by section')
     'quiet'           = @('worker', 'quiet.ps1', 'run a command, keep its output in a log, print the verdict')
     'yield'           = @('worker', 'yield.ps1', 'run a device test that makes way for an integration')
+    'check-scripts'   = @('worker', 'check-scripts.ps1', "PowerShell scripts that don't parse, or overwrite a parameter")
     'status'          = @('worker', 'status.ps1', "what is queued, running and turned on here")
     'remove-worktree' = @('worker', 'remove-worktree.ps1', "remove a merged branch's worktree")
     'reap-worktrees'  = @('worker', 'reap-worktrees.ps1', "remove finished sessions' worktrees")

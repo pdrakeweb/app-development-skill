@@ -154,8 +154,8 @@ if ($Action -eq 'prerelease') {
     if ($old -and $old -ne $sha -and -not $Replace) { throw "A pre-release of an earlier commit of $current is already asked for ($($old.Substring(0, 7))). To build this one instead, add -Replace." }
     # Who to tell, saved before the tag so the watcher finds it.
     $pre = Join-Path $dir 'prerelease'; New-Item -ItemType Directory -Force $pre | Out-Null
-    $summary = if ($hit) { $hit.E.summary } else { '' }
-    Save-Entry (Join-Path $pre "$(& $safe $current).json") ([ordered]@{ branch = $current; sha = $sha; worktree = $top; at = $now.ToString('o'); summary = $summary })
+    $title = if ($hit) { $hit.E.summary } else { '' }
+    Save-Entry (Join-Path $pre "$(& $safe $current).json") ([ordered]@{ branch = $current; sha = $sha; worktree = $top; at = $now.ToString('o'); summary = $title })
     $null = Invoke-Git push --force-with-lease --force-if-includes -u $remote "HEAD:refs/heads/$current"
     if (-not $old) { $null = Invoke-Git push $remote "${sha}:$tag" }
     elseif ($old -ne $sha) { $null = Invoke-Git push "--force-with-lease=${tag}:$old" $remote "${sha}:$tag" }

@@ -59,6 +59,12 @@ ids you don't want in the repository. No secret goes in either file.
 - **`infra`** lists the exit codes that mean the machine failed. A machine failure never sends a feature back, so a device check
   must tell the two apart. Without it every failure is the change's. 124 is a check that ran past its `minutes`: list it for a
   device test, whose own clock says nothing about the app.
+- **Scripts the release runs** need a rule with a check, or the default takes a change under `.claude/` for one that needs none:
+  `{ "match": "^(\\.claude|tools)/.*\\.ps1$", "checks": ["scripts"], "app": false }`, and the check `{ "name": "scripts", "run": "pwsh
+  -NoProfile -File .claude/pipeline.ps1 check-scripts" }`. It finds what doesn't parse and what overwrites its own parameter. It
+  doesn't replace a real run by whoever changed the script.
+- **Builds that go through a queue the whole computer shares:** a check's `minutes` include its wait there, so allow for both.
+  Have the check end with a code of its own when the queue fails, and list that code and 124 in `infra`.
 - **A device that got too little of the computer:** the check writes why to the file `PIPELINE_BUSY` names, then ends with an infra
   code. That run doesn't use up one of the branch's attempts (three times at most), and the watcher waits for a calmer computer,
   6 hours at most. `work release-now` doesn't wait. A crash of the app is the change's fault however busy it was.
