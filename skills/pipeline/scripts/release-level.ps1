@@ -9,8 +9,8 @@
 #   added   true: only new files count
 #   count   how many such files it takes (1)
 # MAJOR   levels.major: people on the old and the new version can no longer work together, or something was removed.
-# MINOR   levels.minor: a change that can lose data. Or a changed file whose rule calls for a feature suite or the super-suite
-#         (suite.rules, the list the tests are chosen by): a point would skip them. Or, by size alone: new screens
+# MINOR   levels.minor: a change that can lose data. Or a changed file whose rule calls for the super-suite (suite.rules, the
+#         list the tests are chosen by): a point would skip it. A feature suite alone doesn't make a minor. Or, by size alone: new screens
 #         (levels.screens, a pattern for new files), changed lines, changed files, or many point releases in a row (cadence:
 #         the patch number counts them, because a minor resets it).
 # POINT   everything else.
@@ -48,8 +48,8 @@ function Get-Hits($rules) {
     }
 }
 $major = @(Get-Hits $L.major)
-$minor = @(Get-Hits $L.minor) + @(Get-Reach $Pipe $Base $Head | Where-Object { $_.Suites.Count } | Group-Object { "$(if ($_.Suites -contains 'super') { 'the super-suite' } else { "the suites $($_.Suites -join ', ')" })|$($_.Why)" } | ForEach-Object {
-    $what, $because = $_.Name -split '\|', 2; "it calls for $what$(if ($because) { ", $because" }) ($(Format-Files $_.Group))" })
+$minor = @(Get-Hits $L.minor) + @(Get-Reach $Pipe $Base $Head | Where-Object { $_.Suites -contains 'super' } | Group-Object Why | ForEach-Object {
+    "it calls for the super-suite$(if ($_.Name) { ", $($_.Name)" }) ($(Format-Files $_.Group))" })
 $soft = @(
     if ($L.screens) { $s = @($added | Where-Object { $_ -match $L.screens }).Count; if ($s -ge [int]$L.screensFrom) { "$s new screens" } }
     if ([int]$L.lines -and $lines -ge [int]$L.lines) { "$lines changed lines" }

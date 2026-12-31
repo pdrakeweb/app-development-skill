@@ -188,14 +188,15 @@ try {
     # ---- the device tests a release runs, and a computer too busy for them ----
     $line = { Get-Content "$A/.pipeline/logs/integration-history.md" -Tail 1 }
     $newest = { param($name) Get-Content (Get-ChildItem "$A/.pipeline/logs" -Recurse -Filter $name | Sort-Object LastWriteTime | Select-Object -Last 1) }
-    $wy = New-Work $A 'syncing' 'src/sync.txt' 'sync'; $null = Pipe $wy work queue; $null = Pipe $A watch -Once
-    Has 'device tests: a changed file chooses its suite, and makes it a minor' (& $line) 'syncing \| released v0\.3\.0 \| minor; passed: the core test, and the suites sync;'
+    $wy = New-Work $A 'syncing' 'src/sync.txt' 'sync'; $null = Pipe $wy work level -Level minor; $null = Pipe $wy work queue; $null = Pipe $A watch -Once
+    Has 'device tests: a changed file chooses its suite' (& $line) 'syncing \| released v0\.3\.0 \| minor; passed: the core test, and the suites sync;'
     Has 'device tests: and the report says what was not tested' (& $newest 'TESTS.txt') 'NOT TESTED: backup, old-os'
-    $wu = New-Work $A 'wallet' 'wallet.txt' 'a new area'; $null = Pipe $wu work queue; $null = Pipe $A watch -Once
-    Has 'device tests: a path with no rule runs everything' (& $line) 'wallet \| released v0\.4\.0 \| minor; passed: the super-suite;'
-    Has 'device tests: and is named' (& $newest 'TESTS.txt') 'why: no rule in \.claude/pipeline\.json for wallet\.txt'
-    Has 'device tests: when everything last passed' (Pipe $A status) 'the super-suite last passed on v0\.4\.0, today'
-    New-Item "$T/starved" | Out-Null; $ws = New-Work $A 'slow' 'src/sync2.txt' 'slow'; $null = Pipe $ws work queue; $trunk = "$(G $A rev-parse origin/main)"
+    $wu = New-Work $A 'wallet' 'wallet.txt' 'a new area'; $null = Pipe $wu work level -Level minor; $null = Pipe $wu work queue; $null = Pipe $A watch -Once
+    Has 'device tests: a path with no rule runs every feature suite' (& $line) 'wallet \| released v0\.4\.0 \| minor; passed: the core test, and the suites sync, backup;'
+    Has 'device tests: and is named' (& $newest 'TESTS.txt') 'NO RULE in \.claude/pipeline\.json for: wallet\.txt'
+    Has 'device tests: not everything has passed yet' (Pipe $A status) 'the super-suite has not passed yet'
+    $null = Pipe $A work super      # for the next release, below
+    New-Item "$T/starved" | Out-Null; $ws = New-Work $A 'slow' 'src/sync2.txt' 'slow'; $null = Pipe $ws work level -Level minor; $null = Pipe $ws work queue; $trunk = "$(G $A rev-parse origin/main)"
     $runs = { @(Select-String '\| slow \| infra' "$A/.pipeline/logs/integration-history.md").Count }
     $null = Pipe $A watch -Once
     Has "a starved test: the machine's fault, with the reason" (& $line) 'slow \| infra \| .*the devices waited 60% of the time'
@@ -208,7 +209,8 @@ try {
     $null = Pipe $A watch -Once; Check 'a starved test: two are, and it runs again past the usual two tries' (& $runs) 3
     Check 'a starved test: nothing is reverted, and the branch gets no report' "$(Queued $A) $(G $A rev-parse origin/main) $(G $A ls-tree --name-only origin/slow INTEGRATION_FAILURE.md)$(G $A log --format=%s --grep='Revert .Integrate slow' main)" "slow $trunk "
     Remove-Item "$T/starved"; $null = Pipe $A watch -Once; $null = Pipe $A watch -Once
-    Has 'a starved test: released, once the computer has room' (& $line) 'slow \| released v0\.5\.0'
+    Has 'a starved test: released, once the computer has room' (& $line) 'slow \| released v0\.5\.0 \| minor; passed: the super-suite;'
+    Has 'device tests: when everything last passed' (Pipe $A status) 'the super-suite last passed on v0\.5\.0, today'
 
     # ---- guards ----
     $wz = New-Work $A 'zed' 'src/zed.txt' 'zed'; $null = Pipe $wz work queue

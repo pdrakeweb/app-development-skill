@@ -116,14 +116,17 @@ try {
             Check 'tests: a point leaves everything out' $said[3] 'NOT TESTED: big, sync, photos, walk (the core test)'
             Check 'tests: a major' (Tests 'major') 'super / sync, photos'; Check 'tests: a major leaves nothing out' $said[3] 'NOT TESTED: nothing that has a test here'
         }
-        With @{ 'src/sync/new.txt' = '1'; 'src/ui/a.txt' = '1' } { Check 'tests: chosen from the changed files' (Tests) 'core / sync'; Has2 'tests: with the file that called for it' $said[2] 'src/sync/new\.txt can reach'; Check 'level: which is no point' (Level) 'minor' }
+        With @{ 'src/sync/new.txt' = '1'; 'src/ui/a.txt' = '1' } { Check 'tests: chosen from the changed files' (Tests) 'core / sync'; Has2 'tests: with the file that called for it' $said[2] 'src/sync/new\.txt can reach'; Check 'level: it can still be a point' (Level) 'point'; Check 'tests: and then runs none' (Tests 'point') 'point / none'; Has2 'tests: which it says' $said[3] 'NOT TESTED: .*sync' }
         With @{ 'src/state/a.txt' = '1' } { Check 'tests: what the whole app shares' (Tests) 'core / sync, photos' }
-        With @{ 'data/a.txt' = '1' } { Check 'tests: a rule for everything' (Tests) 'super / sync, photos'; Has2 'tests: with its reason' $said[2] 'stored data changed: data/a\.txt'; Check 'level: no point either' (Level) 'minor' }
+        With @{ 'data/a.txt' = '1' } { Check 'tests: a rule for everything' (Tests) 'super / sync, photos'; Has2 'tests: with its reason' $said[2] 'stored data changed: data/a\.txt'; Check 'level: which is no point' (Level) 'minor' }
         With @{ 'src/watch/a.txt' = '1' } { $null = Tests; Has2 'tests: what only a person tests' $said[3] 'the watch app \(tools/watch\) \(run by hand\)' }
         With @{ 'src/wallet/a.txt' = '1'; 'src/ui/a.txt' = '1' } {
-            Check 'tests: a path with no rule runs everything' (Tests) 'super / sync, photos'; Has2 'tests: and is named' $said[2] 'no rule in \.claude/pipeline\.json for src/wallet/a\.txt'
+            Check 'tests: a path with no rule runs every feature suite' (Tests) 'core / sync, photos'; Has2 'tests: with the reason' $said[2] 'every suite, for a path with no rule: src/wallet/a\.txt'
+            Check 'tests: but not the super-suite' $said[3] 'NOT TESTED: big'; Check 'tests: and is named' $said[4] 'NO RULE in .claude/pipeline.json for: src/wallet/a.txt'
+            Check 'level: it can be a point' (Level) 'point'; Check 'tests: a point runs none' (Tests 'point') 'point / none'; Has2 'tests: and still names it' $said[4] 'NO RULE .*wallet'
+            Check 'tests: a major names it too' $(Tests 'major'; $said[4]) 'super / sync, photos NO RULE in .claude/pipeline.json for: src/wallet/a.txt'
             Remove-Item "$T/ran.txt" -ErrorAction SilentlyContinue
-            & pwsh -NoProfile -File "$S/integration-suite.ps1" -LogDir "$T/l1" -Base $start -Release -Level minor | Out-Null
+            & pwsh -NoProfile -File "$S/integration-suite.ps1" -LogDir "$T/l1" -Base $start -Release -Level major | Out-Null
             Check 'suite: everything ran, the quick one first' "$LASTEXITCODE $((Get-Content "$T/ran.txt") -join ', ')" '0 unit, core super [sync,photos], sync, big'
             Check 'suite: and only then is it called that' (Get-Content "$T/l1/TESTS.txt" -Tail 1) 'passed: the super-suite'
         }

@@ -32,8 +32,8 @@ Features are built in parallel, one session per worktree. `PIPE` below is `pwsh 
 <!-- if integrate -->
 - **Tests on a device or emulator:** `PIPE yield -Run "<command>" -Cleanup "<stop the devices>"`. It doesn't start beside an
   integration, and makes way when one starts (exit 2: run it again afterwards). The two would starve each other.
-- **A new folder of the app gets a rule** in `.claude/pipeline.json` (`suite.rules`) in the same change. Without one, every release
-  that touches it runs every test there is.
+- **A new folder of the app gets a rule** in `.claude/pipeline.json` (`suite.rules`) in the same change. Without one, every minor release
+  that touches it runs every feature suite.
 - **Never change the version** or make a release: the coordinator does both.
 - **When the work is done and the tests pass:**
   1. Commit everything. Leave no uncommitted changes.

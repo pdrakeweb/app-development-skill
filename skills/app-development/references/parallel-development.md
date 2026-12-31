@@ -1146,7 +1146,7 @@ Then do steps 8 to 10 below; it has a command for each.
 | Two projects at once, the board, release locks, a settings change taken up by a running watcher, stopping one of the two | The same rehearsal; a card dragged with a real mouse in a browser |
 | The pre-release lane, the fixer's start, telling an open session | The same rehearsal, with stand-ins for the build and Claude |
 | Starting at sign-in | The task was registered, read back and removed. **It has not been through a real sign-in** |
-| Device tests in three layers (§4): chosen from the changed files, everything for a path with no rule; a run starved by the computer tried again without counting, and nobody sent back; a worker's run making way | The same rehearsal and tests, with **scripts in place of devices**. The reference implementation has run its own version of this on real ones |
+| Device tests in three layers (§4): chosen from the changed files, every feature suite for a path with no rule; a run starved by the computer tried again without counting, and nobody sent back; a worker's run making way | The same rehearsal and tests, with **scripts in place of devices**. The reference implementation has run its own version of this on real ones |
 | Levels, the suite's plan, trailers, version bump, Drive's tidy rules and upload check | Tests (`tools/test-pipeline-parts.ps1`). **No real Google account has been used with this copy** |
 | **A real Claude following the `integrate` skill** | **Not yet.** The first batch in a project is that test: watch it, on something small |
 | The watcher's sign-in token and the Remote Control server against the real service | **Not yet in this form** |

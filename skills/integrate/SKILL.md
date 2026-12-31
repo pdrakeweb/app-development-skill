@@ -226,8 +226,8 @@ later run. Outcome `reverted` and stop, or `rejected (conflict)` and back to ste
    the one that was tested. Don't upload them either: the watcher does, when the project has uploads on.
 4. Outcome `released v$NAME` for each branch in `MERGED`, with the level and the `passed:` line of `TESTS.txt` in the detail.
    Report the version, its level and the reasons, the branches, the files' paths, and:
-   - **the device tests:** the `passed:`, `why:` and `NOT TESTED:` lines of `TESTS.txt`, as they are. **Say "super-suite" or "full
-     journey" only when `passed:` says the super-suite.** A path with no rule is named there: ask for a rule for it.
+   - **the device tests:** the `passed:`, `why:`, `NOT TESTED:` and `NO RULE` lines of `TESTS.txt`, as they are. **Say "super-suite" or "full
+     journey" only when `passed:` says the super-suite.** Ask for a rule for each path the last one names.
    - **when all of it last passed:** what `$PIPE tests -Last` prints. Leave both out when there's no `TESTS.txt`.
    - **anything still owed** before people get it: what no check here covers, and each `owed` line from step 3.
 

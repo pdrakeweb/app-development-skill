@@ -63,7 +63,7 @@ ids you don't want in the repository. No secret goes in either file.
   code. That run doesn't use up one of the branch's attempts (three times at most), and the watcher waits for a calmer computer,
   6 hours at most. `work release-now` doesn't wait. A crash of the app is the change's fault however busy it was.
 - **Rules:** the first match wins. `app` says whether the change reaches the people who use it, so a release is worth making. A path
-  no rule knows runs everything and counts as the app: a new folder is never skipped by accident. Markdown files, `docs/`, `.claude/` and
+  no rule knows runs every check without a `layer` and counts as the app: a new folder is never skipped by accident. Markdown files, `docs/`, `.claude/` and
   `.github/` need no rule; a document the app itself reads does.
 
 ## The device tests: which release runs which
@@ -74,16 +74,18 @@ and nothing below applies.
 | `layer` | What it is | Point | Minor | Super-suite |
 |---|---|---|---|---|
 | `core` | Short and broad: the update over the last release, then each main function once | no | yes | yes |
-| `feature` | One area in depth | no | when a changed file's rule names it | yes |
+| `feature` | One area in depth | no | when a changed file's rule names it, or no rule knows the file | yes |
 | `super` | Too slow or too rare for the rest | no | no | yes |
 
-- **The super-suite is every check there is.** It runs on a major release, when a rule says `"suites": "super"`, for a path no rule
-  knows, and when the owner asks: `work super`. That holds for each release, whatever its level, until one has passed.
+- **The super-suite is every check there is.** It runs on a major release, when a rule says `"suites": "super"`, and
+  when the owner asks: `work super`. That holds for each release, whatever its level, until one has passed.
 - **A rule's `suites`:** names; `"all"`, for what the whole app shares; `"super"`; or `[]`, for the core test alone. Once there is a
   feature suite, every rule for the app must say, or the scripts stop: one that forgot would skip suites without a word.
-- **A path no rule knows is named in the report.** A new area gets its rule in the change that adds it. Start with a rule for each
-  main folder, or every release is a super-suite.
-- **A change that calls for a suite is never a point,** and the owner's "point" doesn't lower it. `level` reads the same rules.
+- **A path no rule knows runs the core test and every feature suite on a minor,** not the super-suite. The report names it on every
+  release. A new area gets its rule in the change that adds it. Start with a rule for each main folder.
+- **A change that calls for the super-suite is never a point,** and the owner's "point" doesn't lower it: `level` reads the same
+  rules. One that calls for a feature suite can be a point, and the report then says that suite didn't run. When an area must never
+  ship without its suite, add it to `levels.minor` too.
 - **`byHand`** names a test for that path which no release runs. The report then says it wasn't tested.
 - **One command for all of them?** Give the feature suites `"in": "core"` and no `run`. The core check's command reads
   `PIPELINE_SUITES` and runs those too, so the devices are set up once. It must fail, or end with an infra code, if it skipped one.

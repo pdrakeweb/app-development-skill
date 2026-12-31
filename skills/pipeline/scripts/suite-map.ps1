@@ -4,9 +4,10 @@
 #
 # A check with a layer is a device test, for releases only, after everything else has passed:
 #   core      short and broad: every minor and major release
-#   feature   one area in depth: a minor release whose changed files' rules name it
-#   super     only in the super-suite, which is every check there is: a major release, a rule that says "super", a path no rule
-#             knows, or the owner asked (work super)
+#   feature   one area in depth: a minor release whose changed files' rules name it, or with a changed file no rule knows
+#   super     only in the super-suite, which is every check there is: a major release, a rule that says "super", or the owner
+#             asked (work super)
+# A point release runs none of them. A changed file no rule knows is named in the report on every release.
 # A feature suite can be a part of a core check's own command ("in": "<that check>"), which then reads PIPELINE_SUITES. It saves
 # setting the devices up once per suite.
 $Layers = 'core', 'feature', 'super'
@@ -36,7 +37,7 @@ function Get-Reach($Pipe, [string]$Base, [string]$Head = 'HEAD') {
     foreach ($f in $files) {
         $rule = $rules | Where-Object { $f -match $_.match } | Select-Object -First 1
         $known = [bool]$rule
-        if (-not $known) { $rule = @{ checks = $plain; suites = @(if ($layered) { 'super' }); app = $true; why = 'NO RULE FOR THIS PATH: everything' } }
+        if (-not $known) { $rule = @{ checks = $plain; suites = @(if ($layered) { 'all' }); app = $true; why = 'NO RULE FOR THIS PATH: everything' } }
         [pscustomobject]@{ File = $f; Known = $known; App = [bool]$rule.app; Why = "$($rule.why)"; ByHand = "$($rule.byHand)"
             Checks = @($rule.checks | Where-Object { $_ }); Suites = @($rule.suites | Where-Object { $_ }) }
     }
@@ -45,22 +46,22 @@ function Get-Reach($Pipe, [string]$Base, [string]$Head = 'HEAD') {
 function Format-Files($Reach) { $n = @($Reach); "$(@($n | Select-Object -First 3 | ForEach-Object { $_.File }) -join ', ')$(if ($n.Count -gt 3) { " and $($n.Count - 3) more" })" }
 
 # The device tests for a release: Tests (point, core or super), Suites (the feature suites that run), Run (the names of the
-# checks with a layer that run), Why, and NotTested: what a reader could think was tested and wasn't. Nothing when the project
-# has no check with a layer.
+# checks with a layer that run), Why, NotTested (what a reader could think was tested and wasn't) and NoRule (the changed files
+# no rule knows). Nothing when the project has no check with a layer.
 function Select-Tests($Pipe, $Reach, [string]$Level, [bool]$Asked) {
     $checks = @(Get-SuiteChecks $Pipe | Where-Object { $_.layer }); if (-not $checks.Count) { return }
     $core = @($checks | Where-Object { $_.layer -eq 'core' }); $features = @($checks | Where-Object { $_.layer -eq 'feature' })
     $Reach = @($Reach | Where-Object { $_ })
-    $super = @($Reach | Where-Object { $_.Suites -contains 'super' }); $odd = @($super | Where-Object { -not $_.Known }); $all = @($Reach | Where-Object { $_.Suites -contains 'all' })
+    $super = @($Reach | Where-Object { $_.Suites -contains 'super' }); $odd = @($Reach | Where-Object { -not $_.Known }); $all = @($Reach | Where-Object { $_.Suites -contains 'all' })
     $tests = 'super'; $names = @($features | ForEach-Object { $_.name })
     $why = if ($Level -eq 'major') { 'a major release' }
            elseif ($Asked) { 'the owner asked for the super-suite' }
-           elseif ($odd.Count) { "no rule in .claude/pipeline.json for $(Format-Files $odd), so everything runs. Give it a rule" }
            elseif ($super.Count) { "$(@($super | ForEach-Object { if ($_.Why) { $_.Why } else { 'a path that needs every test' } } | Select-Object -Unique) -join '; ') changed: $(Format-Files $super)" }
            elseif ($Level -eq 'point') { $tests = 'point'; $names = @(); 'a point release runs no device tests' }
            else {
                $tests = 'core'
                if (-not $Reach.Count) { 'no changed file to choose by: every suite' }
+               elseif ($odd.Count) { "every suite, for a path with no rule: $(Format-Files $odd)" }
                elseif ($all.Count) { "every suite, for what the whole app shares: $(Format-Files $all)" }
                else {
                    $names = @($names | Where-Object { $n = $_; @($Reach | Where-Object { $_.Suites -contains $n }).Count })
@@ -71,7 +72,7 @@ function Select-Tests($Pipe, $Reach, [string]$Level, [bool]$Asked) {
     $left = @($checks | Where-Object { $run -notcontains $_ } | ForEach-Object { if ($_.layer -eq 'core') { "$($_.name) (the core test)" } else { $_.name } })
     if (-not $core.Count) { $left += 'a core test (this project has none yet)' }
     $left += @($Reach | Where-Object { $_.ByHand } | ForEach-Object { "$($_.ByHand) (run by hand)" } | Select-Object -Unique)
-    [pscustomobject]@{ Tests = $tests; Suites = $names; Run = @($run | ForEach-Object { $_.name }); Why = $why; NotTested = $left }
+    [pscustomobject]@{ Tests = $tests; Suites = $names; Run = @($run | ForEach-Object { $_.name }); Why = $why; NotTested = $left; NoRule = @($odd | ForEach-Object { $_.File }) }
 }
 
 # ---- the super-suite's record, and the owner's request for one ----
@@ -91,4 +92,5 @@ function Format-Tests($t) {
     "suites: $(if ($t.Suites.Count) { $t.Suites -join ', ' } else { 'none' })"
     "why: $($t.Why)"
     "NOT TESTED: $(if ($t.NotTested.Count) { $t.NotTested -join ', ' } else { 'nothing that has a test here' })"
+    if ($t.NoRule.Count) { "NO RULE in .claude/pipeline.json for: $($t.NoRule -join ', ')" }
 }
