@@ -1244,8 +1244,21 @@ Every one of these happened while building the reference implementation.
 - **A test that spends API credit is gated on input files.** The suite and the watcher must refuse
   to run while such a file exists.
 
+### The trunk
+
+- **`git merge --ff-only origin/main` succeeds when the local trunk is ahead.** So a merge that a crashed run left there counts
+  as "already merged", and the next push takes it out untested, with any commit of the owner's own. Refuse to start unless
+  `git rev-list --count origin/main..main` is 0, after the fetch too. After a push that fails for any reason, take the commits off again.
+- **A coordinator that crashes or hangs needs cleaning up after:** abort its merge, take off what it never pushed, and only that. Know
+  its commits by their messages and the time it started. Give it a time limit.
+- **A branch sent back twice has two layers of reverts.** The second failure also reverts the reapply (`Revert "Reapply "...`). Undo every
+  revert that still holds, newest first, or the third attempt ships half the feature.
+- **A run by hand holds no lock** between its commands. The watcher looks for its fresh log folder too, once it has the lock.
+
 ### Worktrees and roles
 
+- **`git worktree remove` deletes ignored files without a word,** a worker's `.env` too. Look with `git status --ignored` first, and keep
+  the worktree if anything can't be made again.
 - **`.worktreeinclude` applies only to worktrees Claude Code creates,** not to a plain
   `git worktree add`. A script that makes one (the fixer) copies those files itself.
 - **Workers read `CLAUDE.md` from committed `main`.** Commit the pipeline before spawning any.

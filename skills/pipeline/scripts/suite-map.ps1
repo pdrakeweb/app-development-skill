@@ -23,8 +23,7 @@ function Get-LayerRank($Check) { if ($Check.layer) { 1 + [array]::IndexOf($Layer
 
 # One entry a changed file: File, Checks (the ones without a layer), Suites (names, or all, or super), App, Why, ByHand, Known.
 function Get-Reach($Pipe, [string]$Base, [string]$Head = 'HEAD') {
-    $files = @(git diff --name-only --no-renames $Base $Head)      # a file that moved away counts too
-    if ($LASTEXITCODE -ne 0) { throw "git diff $Base $Head failed" }
+    $files = @(Get-GitPaths @('diff', '--name-only', '--no-renames', $Base, $Head))      # a file that moved away counts too
     $checks = Get-SuiteChecks $Pipe
     $plain = @($checks | Where-Object { -not $_.layer } | ForEach-Object { $_.name }); $layered = @($checks | Where-Object { $_.layer }).Count
     # The project's rules first, then these. The first match wins, so order matters: a Markdown file the app itself reads

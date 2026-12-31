@@ -88,6 +88,9 @@ try {
     Set-Content (Join-Path $bare 'CLAUDE.md') '### Feature Worker rules'
     $p = Has (Join-Path $tmp 'bare-side')
     Check 'pipeline: time and release, from a worktree' "$($p.EtaMinutes) $($p.NextRelease)" '16 1.2.4'
+    $csv = Join-Path $st 'estimates.csv'; $whole = Get-Content $csv
+    Set-Content $csv (@('"branch","actual"') + (1..10 | ForEach-Object { "`"b$_`",`"$($_ + 0.4)`"" }))
+    Check 'pipeline: minutes with decimals count' "$((Has $bare).EtaMinutes)" '16'; Set-Content $csv $whole
     Check 'pipeline: worker rules are found' (Has $bare).Project.WorkerRules 'True'
     Check 'a discussion gets no time' "$((Get-Dispatch 'Add a filter' $bare $opus 'max' $true).EtaMinutes)" ''
     Set-Content (Join-Path $st 'dispatches.csv') (@('"branch","tier"') + (1..5 | ForEach-Object { "`"b$_`",`"standard`"" }))

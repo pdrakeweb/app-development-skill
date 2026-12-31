@@ -52,9 +52,13 @@ function Show([string]$what, [string]$text) { "`n$what"; $text.TrimEnd() -split 
 
 if ($Uninstall) {
     "Taking the pipeline out of $root"
-    $pipe = try { Get-Pipeline $root } catch { $null }
+    # Without its settings there's no telling which watcher, tasks and ports are this project's, and they'd be left running.
+    $pipe = $null
+    if (Test-Path -LiteralPath $settingsFile) {
+        try { $pipe = Get-Pipeline $root } catch { Write-Host "Can't take it out while its settings can't be read. $($_.Exception.Message) Repair the file (git checkout -- .claude/pipeline.json), then run this again. Nothing is changed."; exit 78 }
+    }
     $tasks = @(if ($pipe) { foreach ($t in $pipe.WatcherTask, $pipe.RemoteTask) { if (Get-ScheduledTask -TaskPath $pipe.TaskFolder -TaskName $t -ErrorAction SilentlyContinue) { $t } } })
-    "  stop:    the watcher and Remote Control, if they run"
+    if ($pipe) { "  stop:    the watcher and Remote Control, if they run" }
     foreach ($t in $tasks) { "  remove:  the sign-in task '$t'" }
     "  remove:  .claude/pipeline.json, .claude/pipeline.ps1, and the marked blocks in CLAUDE.md and .gitignore"
     "  $(if ($RemoveState) { 'remove:  .pipeline/ (logs, history, kept releases)' } else { 'keep:    .pipeline/ (logs, history, kept releases). -RemoveState removes it' })"
@@ -93,11 +97,14 @@ $Parts = @('worker', 'integrate', 'watcher' | Where-Object { $_ -eq 'worker' -or
 $own = @('.claude/watch-releases.ps1', '.claude/commands/integrate.md', 'tools/pipeline/integrate.md' | Where-Object { Test-Path (Join-Path $root $_) })
 if ($own.Count -and $Parts -contains 'integrate') { Write-Host "This project has a pipeline of its own ($($own -join ', ')). Both would take the same queue: move over on purpose, or set up only -Parts worker."; exit 78 }
 
-$remote = "$(@(git -C $root remote 2>$null) | Select-Object -First 1)"
+# The trunk first, for its upstream names the remote. git lists remotes by name, so the first one means nothing.
+$local0 = if ($have.trunk) { $have.trunk } else { @('main', 'master' | Where-Object { git -C $root rev-parse --verify --quiet "refs/heads/$_" })[0] }
+if (-not $local0) { $local0 = "$(git -C $root branch --show-current)".Trim() }
+$remotes = @(git -C $root remote 2>$null)
+$remote = "$(@($have.remote, "$(if ($local0) { git -C $root config "branch.$local0.remote" })", 'origin' | Where-Object { $_ -and $remotes -contains $_ }) + $remotes | Select-Object -First 1)"
 if (-not $remote -and $Parts -contains 'integrate') { Write-Host 'This repository has no remote, and the queue lives on one. Add a remote (a bare repository in another folder will do), then run this again.'; exit 78 }
 $trunk = "$(git -C $root symbolic-ref --quiet --short "refs/remotes/$remote/HEAD" 2>$null)" -replace "^$([regex]::Escape($remote))/", ''
-if (-not $trunk) { $trunk = @('main', 'master' | Where-Object { git -C $root rev-parse --verify --quiet "refs/heads/$_" })[0] }
-if (-not $trunk) { $trunk = "$(git -C $root branch --show-current)".Trim() }
+if (-not $trunk) { $trunk = $local0 }
 
 # The test command and the version file, from what the folder holds. A guess, shown before anything is written.
 function Find-Kind {
@@ -132,6 +139,7 @@ if ($Parts -contains 'watcher') { $s.board = [ordered]@{ desktop = $false } }
 if ($have) {
     foreach ($k in @($have.Keys)) { if ($k -ne 'parts') { $s[$k] = $have[$k] } }   # what it says stays
     if ($Test) { $s.test = $Test }; if ($Name) { $s.name = $Name }
+    $trunk = $s.trunk
 }
 $bad = @(Test-Settings (Merge-Settings (Get-DefaultSettings) $s)); if ($bad.Count) { Write-Host "The settings wouldn't work: $($bad -join '; ')."; exit 78 }
 $newSettings = ($s | ConvertTo-Json -Depth 8) + "`n"

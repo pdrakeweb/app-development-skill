@@ -1,4 +1,5 @@
-# Removes a merged branch's worktree and the branch, unless a live Claude session is working in that worktree.
+# Removes a merged branch's worktree and the branch, unless a live Claude session is working in that worktree, or it holds a
+# file git ignores and nobody can make again.
 # Prints one line saying what it did; the coordinator puts it in the history line. Exit 0 either way.
 #   remove-worktree <branch>
 param([Parameter(Mandatory)] [string]$Branch)
@@ -42,6 +43,9 @@ if ($path) {
             exit 0
         }
     }
+    # git refuses for a changed or untracked file, but deletes an ignored one without a word.
+    $odd = @(Get-OddIgnored $Pipe $path)
+    if ($odd.Count) { Write-Output "kept worktree $path and branch ${Branch}: it has a file git ignores, which may be the only copy ($($odd[0])$(if ($odd.Count -gt 1) { " and $($odd.Count - 1) more" })). One that can go belongs in worktrees.ignored"; exit 0 }
     $out = git worktree remove $path 2>&1
     if ($LASTEXITCODE -ne 0) { Write-Output "kept worktree $path and branch ${Branch}: git worktree remove refused ($(($out | Out-String).Trim()))"; exit 0 }
 }

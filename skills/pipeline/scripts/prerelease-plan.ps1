@@ -19,7 +19,7 @@ function Merge-PrereleaseBase([string]$dir, [string]$ref, [string]$message, [str
     if ($LASTEXITCODE -ne 1) { throw "git couldn't compare $ref with HEAD in $dir." }
     $out = @(git -C $dir @cfg merge --no-ff --no-edit -m $message $ref 2>&1 | ForEach-Object { "$_" })
     if ($LASTEXITCODE -eq 0) { return @{ State = 'merged'; Sha = "$(git -C $dir rev-parse HEAD)"; Files = @() } }
-    $files = @(git -C $dir diff --name-only --diff-filter=U 2>$null | Where-Object { $_ })
+    $files = @(git -c core.quotepath=false -C $dir diff --name-only --diff-filter=U 2>$null | Where-Object { $_ })
     git -C $dir merge --abort 2>&1 | Out-Null
     if (-not $files.Count) { throw "merging $ref failed: $(($out | Select-Object -Last 3) -join ' ')" }
     @{ State = 'conflict'; Sha = ''; Files = $files }

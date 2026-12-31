@@ -46,11 +46,17 @@ $PIPE preflight      # must print "ready: ..., trunk TRUNK on REMOTE"; otherwise
 ```
 
 It checks that this is the main checkout, on the trunk, with no change to a tracked file, that none of the project's guards is
-tripped (a file that would start a paid test, for one), and that no other integration is running.
+tripped (a file that would start a paid test, for one), that the trunk has nothing the remote lacks, and that no other integration
+is running.
 
-Then sync: `git fetch REMOTE --prune --no-tags "+refs/heads/TRUNK:refs/remotes/REMOTE/TRUNK" "+refs/heads/ready/*:refs/remotes/REMOTE/ready/*" "+refs/tags/ready/*:refs/app-pipeline/ready/*"`
-and `git merge --ff-only REMOTE/TRUNK`. If that fails, the local trunk has commits the remote lacks, or the two have
-diverged: stop and say so. Never force-push the trunk.
+Then sync, and ask again, since only now is it known what the remote has:
+
+1. `git fetch REMOTE --prune --no-tags "+refs/heads/TRUNK:refs/remotes/REMOTE/TRUNK" "+refs/heads/ready/*:refs/remotes/REMOTE/ready/*" "+refs/tags/ready/*:refs/app-pipeline/ready/*"`
+2. `git fetch REMOTE --no-tags "refs/tags/v*:refs/tags/v*"`, so a version tagged elsewhere isn't used again. Never with `--prune`:
+   that deletes tags. `would clobber existing tag` means that one tag differs here: name it in your report and go on.
+3. `git merge --ff-only REMOTE/TRUNK`. If that fails, the two have diverged: stop and say so.
+4. `$PIPE preflight` once more. **A local trunk that is ahead doesn't fail step 3, so this is what catches it:** a commit of someone's
+   own, or a merge that a crashed run never tested. Never push those, and never drop them: stop. Never force-push the trunk.
 
 ## 1. Set up the batch
 
@@ -70,13 +76,9 @@ First, for every branch: `PRE_MERGE=$(git rev-parse HEAD)`, the point to go back
 A merge that was reverted stays "merged" as far as git is concerned. Merging the fixed branch again would bring only the new
 commits, and the rest would stay reverted. Look for this pipeline's earlier reverts of it:
 
-```bash
-git log --format='%H' --fixed-strings --grep="Revert \"Integrate $BRANCH (ready " TRUNK
-```
-
-For each hash `R`, oldest first, skip it if `git log --format=%H --grep="This reverts commit $R" TRUNK` finds a commit,
-because it has been reapplied already. Otherwise run `git revert --no-edit $R` and add the new commit to `REAPPLIED`. If that
-revert conflicts, treat it as a conflict you can't resolve (step 3).
+`$PIPE reverts "$BRANCH"` prints the ones that still hold, newest first; usually none. For each hash `R`, **in that order**, run
+`git revert --no-edit $R` and add the new commit to `REAPPLIED`. If that revert conflicts, `git revert --abort` and treat it as a
+conflict you can't resolve (step 3).
 
 ## 3. Merge
 
@@ -154,7 +156,8 @@ Step a is only for a batch of one whose checks failed. Steps b and c are also fo
 
 **a. Revert.** `git revert -m 1 "$MERGE_SHA" --no-edit`. Then, newest first, revert each commit in `REAPPLIED`, so the trunk
 returns to exactly what it was at `PRE_MERGE`: `git diff --stat "$PRE_MERGE" HEAD` must print nothing. Then
-`git push REMOTE TRUNK`.
+`git push REMOTE TRUNK`. If that fails, for whatever reason, do "When a push of the trunk fails" (step 6). If it says to stop, skip b and
+c: the branch is tried again.
 
 **b. Write `INTEGRATION_FAILURE.md` on the feature branch,** never in the worker's own worktree: they may be using it. Use a
 temporary detached one instead. Git allows that for a commit another worktree has checked out.
@@ -214,12 +217,21 @@ later run. Outcome `reverted` and stop, or `rejected (conflict)` and back to ste
    git push --atomic REMOTE TRUNK "v$NAME"
    ```
 
-   Otherwise just `git push REMOTE TRUNK`. **Refused** because the trunk moved on the remote while you tested: what you tested
-   isn't what would ship. Delete the local tag (`git tag -d "v$NAME"`), `git reset --keep "$BATCH_BASE"`, leave the ready tags,
-   outcome `infra`, and stop: the next run starts from the new trunk. Never force. Once pushed, dequeue each branch in `MERGED` (step 5c). For a release, then
+   Otherwise just `git push REMOTE TRUNK`.
+
+   **When a push of the trunk fails,** for any reason (the trunk moved, no network, a hook, a sign-in), never leave the commits on the
+   local trunk, and never force. See whether it arrived all the same: `git fetch REMOTE --no-tags
+   "+refs/heads/TRUNK:refs/remotes/REMOTE/TRUNK"`, then `git merge-base --is-ancestor HEAD REMOTE/TRUNK`.
+   - **It did:** go on as if the push had worked.
+   - **It didn't, or the fetch fails too:** delete the local tag if you made one (`git tag -d "v$NAME"`), `git reset --keep
+     "$BATCH_BASE"`, leave the ready tags, outcome `infra` for each with git's message as the detail, and stop. If the trunk moved, what you
+     tested isn't what would ship: the next run starts from the new one.
+
+   Once pushed, dequeue each branch in `MERGED` (step 5c). For a release, then
    `$PIPE tests -Passed -LogDir "$LOGS/suite"`: it records a super-suite that passed, and does nothing for anything less.
 2. **Remove each merged worktree and branch:** `$PIPE remove-worktree "$BRANCH"`. It leaves both alone while a live Claude
-   session is open there, since removing a session's folder from under it breaks that session, and it never forces. Put the line
+   session is open there, since removing a session's folder from under it breaks that session. It also leaves a worktree with a file
+   git ignores that nobody can make again, such as a `.env`, and it never forces. Put the line
    it prints in that branch's detail. Never remove a worktree any other way.
    - **Not a release? Stop here.** Outcome `merged (no release)`, with the checks (or "docs only") first in the detail.
 3. **Keep the files:** `$PIPE artifacts "$NAME"` copies what the checks built. Never build them again: a second build isn't

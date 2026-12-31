@@ -167,15 +167,15 @@ function Get-DispatchProject([string]$Folder, [string]$Text) {
 function Get-ExpectedMinutes([string]$Tier, [string]$State) {
     $est = Join-Path $State 'estimates.csv'; $log = Join-Path $State 'dispatches.csv'
     if (-not (Test-Path -LiteralPath $est)) { return $null }
-    $rows = @(Import-Csv -LiteralPath $est | Where-Object { $_.actual -match '^\d+$' }); $basis = 'the last 40 branches'
+    $rows = @(Import-Csv -LiteralPath $est | Where-Object { $_.actual -match '^\d+(\.\d+)?$' }); $basis = 'the last 40 branches'
     if (Test-Path -LiteralPath $log) {
         $mine = @(Import-Csv -LiteralPath $log | Where-Object { $_.tier -eq $Tier -and $_.branch } | ForEach-Object { $_.branch })
         $same = @($rows | Where-Object { $mine -contains $_.branch })
         if ($same.Count -ge 5) { $rows = $same; $basis = "$($same.Count) earlier $Tier dispatches" }
     }
-    $mins = @($rows | Select-Object -Last 40 | ForEach-Object { [int]$_.actual } | Sort-Object)
+    $mins = @($rows | Select-Object -Last 40 | ForEach-Object { [double]$_.actual } | Sort-Object)
     if (-not $mins.Count) { return $null }
-    [pscustomobject]@{ Median = $mins[[int][Math]::Floor(($mins.Count - 1) / 2.0 + 0.5)]; Basis = $basis }
+    [pscustomobject]@{ Median = [int][Math]::Round($mins[[int][Math]::Floor(($mins.Count - 1) / 2.0 + 0.5)]); Basis = $basis }
 }
 
 # How long a release run takes once a branch is queued: the median of the last 20 (run-times.csv).

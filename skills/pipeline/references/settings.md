@@ -11,17 +11,18 @@ ids you don't want in the repository. No secret goes in either file.
 | `trunk`, `remote` | `main`, `origin` | The branch everything lands on, and where the queue lives |
 | `test` | none | The whole test suite, one PowerShell command line |
 | `kit` | none | A platform skill whose `pipeline/` folder has ready scripts. `{kit}` in any command is that folder |
-| `worktrees.dir`, `.copy`, `.ignored` | `.claude/worktrees`, none, none | Where worktrees are; files a build needs that git ignores, copied into the ones the pipeline makes; patterns of ignored files that can be made again, so cleanup may remove them |
+| `worktrees.dir`, `.copy`, `.ignored` | `.claude/worktrees`, none, none | Where worktrees are; files a build needs that git ignores, copied into the ones the pipeline makes; patterns of ignored files that can be made again. A worktree with any other ignored file is kept, whoever cleans up |
 | `guards` | none | `{ "path", "why" }`: while a file is in that folder, nothing runs. For a folder that would start a paid test |
 | `protected` | none | Path patterns whose conflicts the coordinator never resolves |
 | `trailers` | none | `{ "paths", "trailer", "why", "pass", "owed" }`: a change there needs that line in a commit message |
-| `version.file`, `.pattern`, `.code` | none | Where the version is, a pattern with `{version}` found exactly once, and one with `{code}` for a build number. No file: the version is the latest `v*` tag |
+| `version.file`, `.pattern`, `.code` | none | Where the version is, a pattern with `{version}` found exactly once, and one with `{code}` for a build number. No file: the version is the highest `vX.Y.Z` tag. With only others (`v2.1`), nothing is released until one is there |
 | `suite.checks`, `suite.rules` | the tests, for anything but documents | See below |
 | `levels` | see below | What makes a release minor or major |
 | `release.enabled`, `.artifacts` | off, none | Off: branches are merged, nothing is tagged. Artifacts: `{ "from", "as": "app-{version}.zip", "upload" }` |
 | `prerelease.enabled`, `.build`, `.artifact`, `.as`, `.refuse`, `.check` | off | A private build of one commit. `as` must end in `-prerelease.<ext>` and hold `{version}` |
 | `watcher.busyAt`, `.roomGb` | 85, 0 | After a run that got too little of the computer, the next waits until under this percent of the processors is in use and this much memory is free. Give `roomGb` what the device tests need |
 | `watcher.poll`, `.attempts`, `.fixers` | 60 s, 2, 2 | How often it looks; runs of one commit before it's left out; automatic fixes of one branch |
+| `watcher.runMinutes` | 360 | The coordinator is stopped after this long, and what it had merged but not pushed is undone. More than your longest release, a super-suite included |
 | `watcher.saveFactor`, `.settle` | 2, 0 | How much a saved release is worth against waiting; minutes to wait for a follow-up |
 | `watcher.tools` | `Bash,Edit,Read,Write,Glob,Grep` | What the headless coordinator may use |
 | `watcher.tick` | none | A script to run every poll and every half minute of a run |

@@ -16,6 +16,7 @@ $table = [ordered]@{
     'reap-worktrees'  = @('worker', 'reap-worktrees.ps1', "remove finished sessions' worktrees")
     'preflight'       = @('integrate', 'preflight.ps1', 'may an integration start now?')
     'suite'           = @('integrate', 'integration-suite.ps1', 'the checks a change needs')
+    'reverts'         = @('integrate', 'reverts.ps1', "a branch's reverts to undo before it is merged again")
     'trailers'        = @('integrate', 'trailers.ps1', 'lines a commit message must have')
     'tests'           = @('integrate', 'release-tests.ps1', 'the device tests a release runs, and when all last passed')
     'level'           = @('integrate', 'release-level.ps1', 'point, minor or major')

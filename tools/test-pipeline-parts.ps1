@@ -35,6 +35,69 @@ try {
     Check 'nothing else is left behind' "$((Get-ChildItem $C).Name)" 'a.log b.log'
 } finally { Remove-Item $C -Recurse -Force }
 
+# ---- the trunk, versions and reverts, in a small repository with a remote ----
+. (Join-Path $S 'restore-trunk.ps1')
+$C = Join-Path ([IO.Path]::GetTempPath()) "trunk-$PID"; New-Item -ItemType Directory "$C/r/.claude", "$C/r/docs" | Out-Null
+try {
+    function G2 { $o = @(git -C "$C/r" -c user.name=t -c user.email=t@localhost @args 2>&1 | ForEach-Object { "$_" }); $script:c2 = $LASTEXITCODE; $o }
+    function Commit2([string]$file, [string]$text, [string]$message) { Set-Content "$C/r/$file" $text; $null = G2 add -A; $null = G2 commit -m $message }
+    function P2([string]$script) { Push-Location "$C/r"; try { $o = @(& pwsh -NoProfile -File "$S/$script.ps1" @args 2>&1 | ForEach-Object { "$_" }); $script:c2 = $LASTEXITCODE; "$($o -join ' ')" } finally { Pop-Location } }
+    $null = git init -q -b main "$C/r"; $null = git init -q --bare "$C/o.git"; $null = G2 config core.autocrlf false; $null = G2 config user.name t; $null = G2 config user.email t@localhost; $null = G2 remote add origin "$C/o.git"
+    '{ "parts": ["worker", "integrate"], "release": { "enabled": true } }' | Set-Content "$C/r/.claude/pipeline.json"; '.pipeline/' | Set-Content "$C/r/.gitignore"
+    Commit2 'a.txt' 'one' 'Start'; $null = G2 push -u origin main
+    $Pipe2 = Get-Pipeline "$C/r"; $since = (Get-Date).AddMinutes(-1)
+    Check 'trunk: level with the remote is ready' "$(Get-NotReadyReason $Pipe2)" ''
+    Commit2 'mine.txt' 'x' 'My own'
+    Check 'trunk: a commit of its own is not' "$(Get-NotReadyReason $Pipe2)" "1 commit on main isn't on origin/main ('My own'). Push, or take them off main"
+    Check 'trunk: repair leaves it alone' $(try { Restore-Trunk $Pipe2 $since } catch { "$_" }) "'My own' isn't on origin/main, and isn't the coordinator's"
+    $null = G2 push origin main; $at = "$(G2 rev-parse HEAD)"
+    $null = G2 switch -c feat; Commit2 'f.txt' 'f' 'Feature'; $fs = "$(G2 rev-parse --short=7 HEAD)"; $null = G2 switch main
+    $null = G2 merge --no-ff feat -m "Integrate feat (ready $fs)"; Commit2 'v.txt' '1' 'Release v1.0.0: feat'; $null = G2 tag -a v1.0.0 -m x
+    Check 'trunk: older than the run is not its doing' $(try { Restore-Trunk $Pipe2 (Get-Date).AddHours(1) } catch { "$_" }) "'Release v1.0.0: feat' isn't on origin/main, and isn't the coordinator's"
+    $said = Restore-Trunk $Pipe2 $since
+    Check 'trunk: what a crashed run merged is taken off, with its tag' "$($said -match '^2 commits it never pushed are off main') $("$(G2 rev-parse HEAD)" -eq $at) '$(G2 tag)'" "True True ''"
+    $null = G2 merge --no-ff --no-commit feat -m "Integrate feat (ready $fs)"
+    Check 'trunk: a merge half done is undone' "$(Restore-Trunk $Pipe2 $since) $(G2 status --porcelain)" 'Its merge, half done, is undone. '
+    $null = G2 merge --no-ff --no-commit feat -m 'My merge'
+    Check "trunk: someone else's isn't" $(try { Restore-Trunk $Pipe2 $since } catch { "$_" }) "a merge that isn't the coordinator's is under way ('My merge')"; $null = G2 merge --abort
+
+    # Three attempts at one branch, each with something new. The second failure reverts the first attempt's return too.
+    $null = G2 switch feat
+    foreach ($i in 1..4) {
+        $null = G2 switch feat; Commit2 "f$i.txt" "$i" "Attempt $i"; $null = G2 switch main; $back = @()
+        foreach ($r in ((P2 'reverts' feat) -split ' ' | Where-Object { $_ })) { $null = G2 revert --no-edit $r; if ($c2) { throw 'a reapply conflicts' }; $back = @("$(G2 rev-parse HEAD)") + $back }
+        $null = G2 merge --no-ff feat -m "Integrate feat (ready $(G2 rev-parse --short=7 feat))"; $has = @(G2 ls-tree --name-only HEAD | Where-Object { $_ -match '^f' }) -join ' '
+        Check "reverts: attempt $i has all of the branch" $has (@(G2 ls-tree --name-only feat | Where-Object { $_ -match '^f' }) -join ' ')
+        $null = G2 revert -m 1 HEAD --no-edit; foreach ($r in $back) { $null = G2 revert --no-edit $r }
+    }
+    Check 'reverts: not a branch whose name only starts the same' (P2 'reverts' fea) ''
+    $null = G2 push origin main
+
+    Check 'versions: none yet' (P2 'bump-version' -DryRun) '0.0.1 - -'
+    $null = G2 tag v2.1; Check 'versions: a tag that is no version stops it' "$((P2 'bump-version' -DryRun) -match "v2\.1 isn't vX\.Y\.Z") $c2" 'True 1'
+    Check 'versions: and so does the look before a run' ("$(Get-NotReadyReason $Pipe2)" -match "v2\.1 isn't vX")
+    $null = G2 tag v2.3.0; Commit2 'b.txt' '1' 'More'; $null = G2 tag v2.4.0-beta.1; $null = G2 push origin main
+    Check 'versions: the newest that is one counts' "$(P2 'bump-version' -DryRun) $(Get-LatestTag $Pipe2)" '2.3.1 - - v2.3.0'
+    $null = G2 tag v2.3.1 feat; Check 'versions: one tagged on another branch is not used again' (P2 'bump-version' -DryRun) '2.3.2 - -'
+
+    $null = G2 mv a.txt "docs/r$([char]0xE9)sum$([char]0xE9).md"; $null = G2 commit -m 'A name that is not plain ASCII'
+    Push-Location "$C/r"; try { . (Join-Path $S 'suite-map.ps1'); $reach = @(Get-Reach $Pipe2 'HEAD~1' | Where-Object { $_.File -like 'docs/*' }) } finally { Pop-Location }
+    Check 'a path with an accent is read as it is' "$($reach.Known) $($reach.File)" "True docs/r$([char]0xE9)sum$([char]0xE9).md"
+    Check 'and the level reads it too' ((P2 'release-level' -Base 'HEAD~1' -NoCadence) -match '^point')
+
+    # setup: which remote, and what a second run writes.
+    function Setup2 { $o = @(& pwsh -NoProfile -File "$S/setup.ps1" -Project "$C/r" @args 2>&1 | ForEach-Object { "$_" }); $script:c2 = $LASTEXITCODE; $o -join "`n" }
+    Remove-Item "$C/r/.claude/pipeline.json"; $null = G2 remote add acme "$C/other.git"
+    Has2 "setup: the trunk's own remote, not the first by name" (Setup2 -Parts integrate) 'trunk: main   remote: origin '
+    $null = G2 config --unset branch.main.remote; Has2 'setup: then origin' (Setup2 -Parts integrate) 'remote: origin '
+    $null = G2 remote rename origin zeta; Has2 'setup: then the first' (Setup2 -Parts integrate) 'remote: acme '
+    $null = G2 config branch.main.remote zeta; Has2 'setup: the upstream wins over both' (Setup2 -Parts integrate) 'remote: zeta '
+    $null = G2 branch develop; '{ "parts": ["worker"], "trunk": "develop", "remote": "zeta" }' | Set-Content "$C/r/.claude/pipeline.json"
+    $said = Setup2; Check 'setup: a second run keeps the trunk the file names' "$($said -match 'trunk: develop   remote: zeta') $($said -match 'origin/main|zeta/main')" 'True False'
+    '{ bad' | Set-Content "$C/r/.claude/pipeline.json"; $said = Setup2 -Uninstall -Apply
+    Check 'uninstall: refused while the settings cannot be read' "$c2 $($said -match "Can't take it out") $($said -match 'stop:') $(Test-Path "$C/r/.claude/pipeline.json")" '78 True False True'
+} finally { Remove-Item $C -Recurse -Force }
+
 # ---- settings ----
 $d = Get-DefaultSettings
 Check 'the defaults are valid' @(Test-Settings $d).Count 0
@@ -47,6 +110,7 @@ function Bad($over) { @(Test-Settings (Merge-Settings (Get-DefaultSettings) $ove
 Check 'an unknown name' (Bad @{ realease = 1 }) "'realease' is not a setting"
 Check 'an unknown name in a table' (Bad @{ watcher = @{ pol = 1 } }) "'watcher.pol' is not a setting"
 Check 'a rule for a check that is not there' (Bad @{ suite = @{ rules = @(@{ match = 'x'; checks = @('nope') }) } }) "suite rule 'x' names a check that isn't there: nope"
+Check 'a run with no time' (Bad @{ watcher = @{ runMinutes = 0 } }) 'watcher.runMinutes must be a number of minutes above 0'
 Check 'a broken pattern' ((Bad @{ suite = @{ rules = @(@{ match = '(' }) } }) -match 'not a valid pattern')
 function BadSuite($checks, $rules = @()) { Bad @{ suite = @{ checks = @($checks); rules = @($rules) } } }
 $core = @{ name = 'walk'; run = 'x'; layer = 'core' }; $sync = @{ name = 'sync'; run = 'x'; layer = 'feature' }; $unit = @{ name = 'unit'; run = 'x' }
@@ -227,6 +291,9 @@ try {
     & $rows $true $false 2; Check 'reap: archived two hours ago' ((Reap) -match 'was active 2')
     & $rows $true $false 48; 'x' | Set-Content "$wt/new.txt"; Check 'reap: an untracked file' ((Reap) -match 'untracked'); Remove-Item "$wt/new.txt"
     'x' | Set-Content "$wt/secret.txt"; Check 'reap: an ignored file nobody can make again' ((Reap) -match "aren't known to be regenerable"); Remove-Item "$wt/secret.txt"
+    # The same after a merge, where the branch is in the trunk and nobody is asked.
+    function Remove2 { "$(& pwsh -NoProfile -File "$S/remove-worktree.ps1" old)" }
+    'x' | Set-Content "$wt/secret.txt"; Check 'a merged worktree with an ignored file is kept' "$((Remove2) -match 'only copy \(secret\.txt\)') $(Test-Path "$wt/secret.txt")" 'True True'; Remove-Item "$wt/secret.txt"
     New-Item -ItemType Directory "$wt/build" | Out-Null; 'x' | Set-Content "$wt/build/o"; Check 'reap: a dry run says so and removes nothing' ((Reap) -match 'would reap' -and (Test-Path $wt))
     $null = Reap -Remove; Check 'reap: removed, with its branch' "$(Test-Path $wt)$(G branch --list old)" 'False'
 

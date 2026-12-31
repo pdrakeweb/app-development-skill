@@ -30,10 +30,6 @@ $norm = { param($x) Get-NormalPath $x }
 function Say([string]$m) { Write-Output $m }
 function Log([string]$m) { Say $m; Add-Content -Path $logFile -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $m" }
 
-$allowedIgnored = @(
-    '^\.gradle/$', '^\.kotlin/$', '^(.+/)?(build|dist|target|bin|obj|node_modules|coverage)/$', '^(.+/)?(__pycache__|\.pytest_cache|\.venv)/$', '^(.+/)?.+\.pyc$'
-) + @($Pipe.Settings.worktrees.copy | Where-Object { $_ } | ForEach-Object { '^' + [regex]::Escape($_) + '$' }) + @($Pipe.Settings.worktrees.ignored | Where-Object { $_ })
-
 $lock = $null
 if ($Remove) {
     $lock = Open-Lock $Pipe
@@ -75,10 +71,9 @@ try {
 
         git -C $root merge-base --is-ancestor $w.Head $trunk
         if ($LASTEXITCODE -ne 0) { & $skip "HEAD $($w.Head.Substring(0,7)) is not in $trunk yet"; continue }
-        $status = @(git -C $w.Path status --porcelain --ignored)
-        $dirty = @($status | Where-Object { $_ -notlike '!! *' })
+        $dirty = @(git -C $w.Path status --porcelain)
         if ($dirty.Count) { & $skip "it has changes or untracked files ($($dirty[0].Trim()))"; continue }
-        $odd = @($status | ForEach-Object { $_.Substring(3).Trim('"') } | Where-Object { $e = $_; -not ($allowedIgnored | Where-Object { $e -match $_ }) })
+        $odd = @(Get-OddIgnored $Pipe $w.Path)
         if ($odd.Count) { & $skip "it has ignored files that aren't known to be regenerable ($($odd[0]))"; continue }
 
         $what = "worktree $($w.Path) (branch $(if ($w.Branch) { $w.Branch } else { 'none, detached' })): all sessions archived, last active {0:N0} h ago, clean, HEAD in $trunk, only regenerable ignored files" -f $hours

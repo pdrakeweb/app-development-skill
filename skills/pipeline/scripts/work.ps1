@@ -92,11 +92,13 @@ if ($Branch) {
     Write-Error 'Run this in a worktree of its own, not the main checkout, or name the work with -Branch.'
 }
 
+$badName = "the watcher takes only branch names of letters, digits and . _ / + -, so it would never see '$current'. Rename it: git branch -m $((($current -replace '[^A-Za-z0-9._/+-]+', '-').Trim('-', '.', '/')))"
 if ($Action -eq 'queue') {
     trap { Write-Host "NOT QUEUED: $($_.Exception.Message)"; exit 1 }
     function Invoke-Git { $out = @(git @args 2>&1 | ForEach-Object { "$_" }); if ($LASTEXITCODE -ne 0) { throw "git $($args -join ' ') failed: $($out -join ' ')" }; $out }
     if ($Branch) { throw 'queue hands over the branch you are on: leave out -Branch.' }
     if (-not $current -or $current -eq $trunk) { throw 'Not on a feature branch.' }
+    if (-not (Test-BranchName $current)) { throw $badName }
     $dirty = @(Invoke-Git status --porcelain)
     if ($dirty.Count) { throw "Commit or remove these first, or they won't be in the release: $(($dirty | Select-Object -First 8) -join '; ')" }
     if (Test-Path (Join-Path $top 'INTEGRATION_FAILURE.md')) { throw 'INTEGRATION_FAILURE.md is still here. Fix the cause, git rm it, and commit.' }
@@ -134,6 +136,7 @@ if ($Action -eq 'prerelease') {
     if (-not $Pipe.Settings.prerelease.enabled) { throw 'pre-releases are off in this project (prerelease.enabled in .claude/pipeline.json).' }
     if ($Branch) { throw 'prerelease builds the branch you are on: leave out -Branch.' }
     if (-not $current -or $current -eq $trunk) { throw 'Not on a feature branch.' }
+    if (-not (Test-BranchName $current)) { throw $badName }
     $dirty = @(Invoke-Git status --porcelain)
     if ($dirty.Count) { throw "Commit or remove these first, or they won't be in the build: $(($dirty | Select-Object -First 8) -join '; ')" }
     # The trunk always goes in first, so the feature is tried on the latest release. A merge, not a rebase: the branch is

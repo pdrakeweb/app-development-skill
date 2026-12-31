@@ -227,6 +227,64 @@ try {
     $lock = [IO.File]::Open("$A/.pipeline/integrate.lock", 'OpenOrCreate', 'ReadWrite', 'None')
     try { Has 'one integration at a time' (Pipe $A preflight) 'already running' } finally { $lock.Dispose() }
 
+    # ---- a trunk that isn't the remote's, runs that end badly, and attempts that don't ----
+    # In a folder with an apostrophe, which every command line has to survive. Its version is in its tags.
+    $D = New-Project "de'lta"; $null = Setup $D -Parts watcher -Test 'pwsh -NoProfile -File tools/test.ps1' -Apply
+    '.env' | Add-Content "$D/.gitignore"; $null = G $D add -A; $null = G $D commit -m 'Pipeline'; $null = G $D push origin main
+    Edit-Settings $D { param($s) $s.watcher = @{ poll = 2; fixers = 0; busyAt = 100; attempts = 9 }; $s.release.enabled = $true } 'Settings'
+    $l3 = "$D/.pipeline/local.json"; $j = Get-Content $l3 -Raw | ConvertFrom-Json -AsHashtable; $j.watcher = @{ claude = "$T/bin/claude.exe" }; $j | ConvertTo-Json -Depth 5 | Set-Content $l3
+    $level = { $null = G $D fetch origin; "$(G $D rev-parse main)" -eq "$(G $D rev-parse origin/main)" }
+    $dlog = "$D/.pipeline/logs/watcher.log"
+    $w = New-Work $D 'half' 'src/half.txt' 'BROKEN'; $null = Pipe $w work queue
+    $env:STANDIN_CRASH = 'merged'; $null = Pipe $D watch -Once; $env:STANDIN_CRASH = $null
+    Check 'a run that dies after its merge: nothing of it stays' "$(& $level) $(Queued $D)" 'True half'
+    Has 'and it is said' (Get-Content $dlog) 'REPAIR: the last run ended early\. 1 commit it never pushed is off main'
+    $null = Pipe $D watch -Once; Check 'the next run tests it, and does not call it merged' (Last $D) 'half reverted'
+    $limit = { param($n) $j = Get-Content $l3 -Raw | ConvertFrom-Json -AsHashtable; $j.watcher.runMinutes = $n; $j | ConvertTo-Json -Depth 5 | Set-Content $l3 }
+    & $limit 1; $env:STANDIN_CRASH = 'hang'; $w = New-Work $D 'long' 'src/long.txt' 'long'; $null = Pipe $w work queue; $null = Pipe $D watch -Once; $env:STANDIN_CRASH = $null; & $limit 360
+    Check 'a run that hangs is stopped, and its merge undone' "$(Last $D) $(& $level) $(G $D status --porcelain -uno) $(Queued $D)" 'long infra True  long'
+    'x' | Set-Content "$D/mine.txt"; $null = G $D add mine.txt; $null = G $D commit -m 'Not pushed yet'; $runs = @(Get-Content "$D/.pipeline/logs/integration-history.md").Count
+    $null = Pipe $D watch -Once
+    Check "someone's own commit on the trunk is never pushed for them" "$(G $D rev-list --count origin/main..main) $(@(Get-Content "$D/.pipeline/logs/integration-history.md").Count - $runs) $(Queued $D)" '1 0 long'
+    Has 'and the watcher says why it waits' (Get-Content $dlog) "WAITING: 1 queued, but 1 commit on main isn't on origin/main \('Not pushed yet'\)"
+    Has 'by hand it is refused too' (Pipe $D preflight) "not ready: 1 commit on main"; $null = G $D push origin main
+    # A push that fails for a reason that isn't a newer trunk.
+    "#!/bin/sh`nwhile read old new ref; do if [ `"`$ref`" = refs/heads/main ] && [ -f ../push-down ]; then echo no space left; exit 1; fi; done; exit 0" | Set-Content "$T/de'lta.git/hooks/pre-receive" -NoNewline
+    New-Item "$T/push-down" | Out-Null; $null = Pipe $D watch -Once
+    Check 'a push that fails: nothing stays here, the tag either' "$(Last $D) $(& $level) $(G $D tag -l 'v*') $(Queued $D)" 'long infra True  long'
+    $w = New-Work $D 'worse' 'src/worse.txt' 'BROKEN'; $null = Pipe $w work queue; $null = G $D push origin :refs/tags/ready/long; $null = Pipe $D watch -Once
+    Check 'nor when it was a revert' "$(Last $D) $(& $level) $(Queued $D)" 'worse infra True worse'; Remove-Item "$T/push-down"; $null = G $D push origin :refs/tags/ready/worse
+    # Two at once: one by hand holds no lock, but it has a fresh log folder.
+    $w = New-Work $D 'solo' 'src/solo.txt' 'solo'; $null = Pipe $w work queue; $runs = @(Get-Content "$D/.pipeline/logs/integration-history.md").Count
+    $by = "$D/.pipeline/logs/integrate-$((Get-Date).ToUniversalTime().AddMinutes(1).ToString('yyyyMMddTHHmmssZ'))"; $null = New-Item -ItemType Directory $by; 'at work' | Set-Content "$by/01-tests.log"
+    $null = Pipe $D watch -Once; Check 'the watcher waits for a run by hand' "$(@(Get-Content "$D/.pipeline/logs/integration-history.md").Count - $runs) $(Queued $D)" '0 solo'; Remove-Item $by -Recurse
+    # What only that worktree has.
+    'KEY=1' | Set-Content "$w/.env"; $null = Pipe $D watch -Once
+    Has 'a merged worktree with an ignored file of its own is kept' (Get-Content "$D/.pipeline/logs/integration-history.md" -Tail 1) 'solo \| released v0\.0\.1 .*may be the only copy \(\.env\)'
+    Check 'and the file is there' "$(Get-Content "$w/.env")" 'KEY=1'
+    # Three attempts.
+    $w = New-Work $D 'thrice' 'src/one.txt' 'BROKEN'; $null = Pipe $w work queue; $null = Pipe $D watch -Once
+    foreach ($i in 2, 3) {
+        $null = G $w fetch origin thrice; $null = G $w switch thrice; $null = G $w merge --ff-only origin/thrice; $null = G $w rm INTEGRATION_FAILURE.md
+        $(if ($i -eq 2) { 'BROKEN' } else { 'fine' }) | Set-Content "$w/src/two.txt"; if ($i -eq 3) { 'fine' | Set-Content "$w/src/one.txt" }; 'new' | Set-Content "$w/src/new$i.txt"
+        $null = G $w add -A; $null = G $w commit -m "Fix $i"; $null = Pipe $w work queue; $tip = "$(G $D rev-parse thrice)"; $null = Pipe $D watch -Once
+    }
+    Check 'the third attempt brings all of the branch' "$(Last $D) $(@(G $D diff --stat $tip main -- src/one.txt src/two.txt src/new2.txt src/new3.txt).Count)" 'thrice released v0.0.2 0'
+    # Names and versions.
+    $w = New-Work $D 'fix#12' 'src/g.txt' 'ok'; Has 'a name the watcher would ignore is refused' (Pipe $w work queue) 'NOT QUEUED: the watcher takes only.*git branch -m fix-12'
+    Check 'and nothing is pushed' "$(G $D ls-remote origin '*fix*')" ''; $null = G $w branch -m fix-12
+    $other = "$T/other"; $null = git clone -q "$T/de'lta.git" $other 2>&1; $null = G $other commit --allow-empty -m 'Elsewhere'; $null = G $other tag v0.0.3; $null = G $other push origin v0.0.3; $null = G $D tag v0.1.0-beta.1
+    $null = Pipe $w work queue; $null = Pipe $D watch -Once
+    Check 'a version tagged elsewhere is not used again, and a beta is none' (Last $D) 'fix-12 released v0.0.4'
+    foreach ($old in @(G $D tag -l 'v*')) { $null = G $D push origin ":refs/tags/$old"; $null = G $D tag --delete $old }; $null = G $D tag v2.1; $null = G $D push origin v2.1
+    $w = New-Work $D 'odd' 'src/odd.txt' 'odd'; $null = Pipe $w work queue; $null = Pipe $D watch -Once
+    Check 'with tags that are no versions it waits' "$(Queued $D) $(G $D tag -l 'v*')" 'odd v2.1'; Has 'and says so' (Get-Content $dlog) "v2\.1 isn't vX\.Y\.Z"
+    $null = G $D tag v2.1.0; $null = G $D push origin v2.1.0; $null = Pipe $D watch -Once; Check 'then goes on from there' (Last $D) 'odd released v2.1.1'
+    $env:STANDIN_CRASH = 'pushed'; $w = New-Work $D 'mute' 'src/mute.txt' 'mute'; $null = Pipe $w work queue; $null = Pipe $D watch -Once; $env:STANDIN_CRASH = $null
+    Check 'a run that dies after its push: what it released is told' "$(Last $D) $(& $level) $(Queued $D)" 'mute released v2.1.2 True '
+    Edit-Settings $D { param($s) $s.watcher.fixers = 1 } 'Fixer'; $w = New-Work $D 'ill' 'src/ill.txt' 'BROKEN'; $null = Pipe $w work queue; $null = Pipe $D watch -Once
+    Check "a fixer starts in a folder with an apostrophe" (WaitFor { Select-String "FIXER in .*de'lta.*ill" "$T/bin/messages.log" -Quiet } 60)
+
     # ---- two projects at once, the dashboard, a drag ----
     $B = New-Project 'beta'; $null = Setup $B -Parts watcher -Test 'pwsh -NoProfile -File tools/test.ps1' -Apply
     $null = G $B add -A; $null = G $B commit -m 'Pipeline'; $null = G $B push origin main

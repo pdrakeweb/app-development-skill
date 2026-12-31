@@ -33,7 +33,7 @@ function Get-DefaultSettings {
         levels = @{ major = @(); minor = @(); screens = ''; screensFrom = 2; lines = 1200; files = 40; cadence = 10 }
         release = @{ enabled = $false; artifacts = @() }
         prerelease = @{ enabled = $false; build = ''; artifact = ''; as = ''; refuse = ''; check = '' }
-        watcher = @{ poll = 60; attempts = 2; busyAt = 85; roomGb = 0; fixers = 2; autostart = $false; remoteControl = $false; capacity = 6; tick = ''; saveFactor = 2.0; settle = 0
+        watcher = @{ poll = 60; attempts = 2; busyAt = 85; roomGb = 0; fixers = 2; autostart = $false; remoteControl = $false; capacity = 6; tick = ''; saveFactor = 2.0; settle = 0; runMinutes = 360
                      tools = 'Bash,Edit,Read,Write,Glob,Grep'; messenger = 'haiku'; claude = '' }
         board = @{ port = 8791; desktop = $false }
         drive = @{ enabled = $false; builds = ''; older = ''; scope = 'file'; label = 'Google Drive' }
@@ -91,6 +91,7 @@ function Test-Settings($S) {
     }
     if ($S.version.file -and "$($S.version.pattern)" -notmatch '\{version\}') { 'version.pattern must hold {version}' }
     if ($S.version.code -and $S.version.code -notmatch '\{code\}') { 'version.code must hold {code}' }
+    if (-not ($S.watcher.runMinutes -as [double] -gt 0)) { 'watcher.runMinutes must be a number of minutes above 0' }
     if ($S.drive.scope -notin 'file', 'full') { 'drive.scope is file or full' }
     if ([int]$S.board.port -lt 1024 -or [int]$S.board.port -gt 65535) { 'board.port must be 1024 to 65535' }
 }
@@ -148,7 +149,16 @@ function Expand-Command($Pipe, [string]$Command) { if ($Command -match '\{kit\}'
 function Get-LineEnd([string]$Pattern) { $Pattern -replace '(?<!\\)\$$', '(?=\r?$)' }
 function Get-VersionPattern([string]$Pattern) { [regex]('(?m)' + (Get-LineEnd $Pattern).Replace('{version}', '(?<version>\d+\.\d+\.\d+)')) }
 function Get-CodePattern([string]$Pattern) { [regex]('(?m)' + (Get-LineEnd $Pattern).Replace('{code}', '(?<code>\d+)')) }
-function Get-LatestTag($Pipe, [string]$At = $Pipe.Main) { "$(git -C $Pipe.Root describe --tags --abbrev=0 --match 'v[0-9]*' $At 2>$null)".Trim() }
+# The highest vX.Y.Z tag at a commit or before it. Others (v2.1, v2.4.0-beta.1) are nobody's release here.
+function Get-LatestTag($Pipe, [string]$At = $Pipe.Main) {
+    "$(@(git -C $Pipe.Root tag --merged $At --list 'v*' 2>$null) -match '^v\d+\.\d+\.\d+$' | Sort-Object { [version]$_.Substring(1) } | Select-Object -Last 1)"
+}
+# Why the tags can't say what the next version is, or nothing. Starting again at 0.0.1 beside v2.1 would be worse than a stop.
+function Get-TagTrouble($Pipe, [string]$At = $Pipe.Main) {
+    if ($Pipe.Settings.version.file -or (Get-LatestTag $Pipe $At)) { return }
+    $odd = @(@(git -C $Pipe.Root tag --merged $At --list 'v*' 2>$null) -match '^v\d')
+    if ($odd.Count) { "no tag says which version is the latest: $($odd[-1]) isn't vX.Y.Z. Tag the last release that way (v2.1.0, for v2.1) and push the tag" }
+}
 
 # The version at a commit: from the version file, or the latest tag when the project keeps no version in a file.
 function Get-VersionAt($Pipe, [string]$At) {
@@ -161,9 +171,34 @@ function Step-Version([string]$Version, [string]$Level = 'point') {
     $x, $y, $z = $Version -split '\.' | ForEach-Object { [int]$_ }
     switch ($Level) { 'major' { "$($x + 1).0.0" } 'minor' { "$x.$($y + 1).0" } default { "$x.$y.$($z + 1)" } }
 }
+# The next version nobody has tagged: one tagged on another branch or computer can't be used again.
+function Get-FreeVersion($Pipe, [string]$Version, [string]$Level = 'point') {
+    do { $Version = Step-Version $Version $Level } while (git -C $Pipe.Root tag --list "v$Version")
+    $Version
+}
 
 # ---- small things ----
 
+# A branch name goes into a command line and a prompt. Git allows quotes, $ and ; in one: those are never run.
+function Test-BranchName([string]$Name) { $Name -cmatch '^[A-Za-z0-9][A-Za-z0-9._/+-]*$' }
+# Paths from git, as they are: git quotes the ones that aren't plain ASCII, and PowerShell reads git in the console's own encoding.
+function Get-GitPaths([string[]]$Arguments) {
+    $was = [Console]::OutputEncoding
+    try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
+    try { $out = @(git -c core.quotepath=false @Arguments); $code = $LASTEXITCODE } finally { try { [Console]::OutputEncoding = $was } catch { } }
+    if ($code -ne 0) { throw "git $($Arguments -join ' ') failed" }
+    $out | Where-Object { $_ }
+}
+# What a worktree holds that git ignores and nobody can make again: a .env, for one. Removing the worktree would delete it
+# without a word. What can: common build output, the files the project copies into each worktree (worktrees.copy) and what it
+# lists itself (worktrees.ignored).
+function Get-OddIgnored($Pipe, [string]$Worktree) {
+    $fine = @(
+        '^\.gradle/$', '^\.kotlin/$', '^(.+/)?(build|dist|target|bin|obj|node_modules|coverage)/$', '^(.+/)?(__pycache__|\.pytest_cache|\.venv)/$', '^(.+/)?.+\.pyc$'
+    ) + @($Pipe.Settings.worktrees.copy | Where-Object { $_ } | ForEach-Object { '^' + [regex]::Escape($_) + '$' }) + @($Pipe.Settings.worktrees.ignored | Where-Object { $_ })
+    Get-GitPaths @('-C', $Worktree, 'status', '--porcelain', '--ignored') | Where-Object { $_ -like '!! *' } | ForEach-Object { $_.Substring(3).Trim('"') } |
+        Where-Object { $e = $_; -not ($fine | Where-Object { $e -match $_ }) }
+}
 function Get-SafeName([string]$Text) { $Text -replace '[^A-Za-z0-9._-]', '-' }
 function Get-NormalPath([string]$Path) { ($Path -replace '/', '\').TrimEnd('\').ToLowerInvariant() }
 function Get-Utc([string]$Iso) { [datetimeoffset]::Parse($Iso, [cultureinfo]::InvariantCulture).UtcDateTime }
@@ -176,10 +211,16 @@ function Open-Lock($Pipe) { try { [IO.File]::Open($Pipe.Lock, 'OpenOrCreate', 'R
 # none, but writes logs, and its history lines last of all.
 function Get-Integration($Pipe) {
     if (Test-Path -LiteralPath $Pipe.Lock) { $l = Open-Lock $Pipe; if ($l) { $l.Dispose() } else { return 'an integration is running' } }
+    Get-HandRun $Pipe
+}
+# The half about a run by hand. The watcher asks this once it holds the lock itself: such a run makes its log folder before it
+# looks at the lock, so of the two at least one always sees the other. The watcher notes when a run of its own is over
+# (run-ended), since one that crashed wrote no history.
+function Get-HandRun($Pipe) {
     $newest = Get-ChildItem $Pipe.Logs -Directory -Filter 'integrate-*' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1 |
         ForEach-Object { $_; Get-ChildItem $_.FullName -Recurse -File -ErrorAction SilentlyContinue } | Sort-Object LastWriteTime | Select-Object -Last 1
     if (-not $newest -or $newest.LastWriteTime -lt (Get-Date).AddMinutes(-10)) { return }
-    if ((Test-Path $Pipe.History) -and (Get-Item $Pipe.History).LastWriteTime -ge $newest.LastWriteTime) { return }
+    foreach ($f in $Pipe.History, (Join-Path $Pipe.State 'run-ended')) { if ((Test-Path $f) -and (Get-Item $f).LastWriteTime -ge $newest.LastWriteTime) { return } }
     "an integration wrote $($newest.Name) in the last 10 minutes"
 }
 
@@ -198,6 +239,11 @@ function Get-NotReadyReason($Pipe) {
     if ($branch -ne $Pipe.Trunk) { return "the main checkout is on '$branch', not $($Pipe.Trunk)" }
     $dirty = @(git -C $Pipe.Root status --porcelain --untracked-files=no)
     if ($dirty.Count) { return "uncommitted changes to tracked files on $($Pipe.Trunk): $(($dirty | ForEach-Object { $_.Substring(3) }) -join ', ')" }
+    # The coordinator pushes the trunk, so whatever is on it goes out: someone's own commit, or a merge a crashed run never tested.
+    $ahead = @(git -C $Pipe.Root log --format=%s "refs/remotes/$($Pipe.Main)..refs/heads/$($Pipe.Trunk)" 2>$null)
+    if ($LASTEXITCODE -ne 0) { return "$($Pipe.Main) isn't here yet: git fetch $($Pipe.Remote)" }
+    if ($ahead.Count) { return "$($ahead.Count) commit$(if ($ahead.Count -gt 1) { 's' }) on $($Pipe.Trunk) $(if ($ahead.Count -gt 1) { "aren't" } else { "isn't" }) on $($Pipe.Main) ('$($ahead[0])'$(if ($ahead.Count -gt 1) { ' the newest' })). Push, or take them off $($Pipe.Trunk)" }
+    if ($Pipe.Settings.release.enabled) { $t = Get-TagTrouble $Pipe; if ($t) { return $t } }
     Get-GuardReason $Pipe
 }
 

@@ -54,6 +54,9 @@ function Get-Queue {
     $ErrorActionPreference = 'Continue'
     git fetch $remote --prune --no-tags --quiet "+refs/heads/${trunk}:refs/remotes/$remote/$trunk" "+refs/heads/ready/*:refs/remotes/$remote/ready/*" '+refs/tags/ready/*:refs/app-pipeline/ready/*' 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "git fetch failed (exit $LASTEXITCODE)" }
+    # Releases tagged elsewhere, so their versions aren't used again. On its own: --prune would delete tags the remote lacks. It
+    # refuses a tag that differs here, and the rest still arrive.
+    git fetch $remote --no-tags --quiet 'refs/tags/v*:refs/tags/v*' 2>&1 | Out-Null
     Select-Queued @(git for-each-ref --sort=committerdate --format='%(objectname) %(refname)' "refs/remotes/$remote/ready/" refs/app-pipeline/ready/)
 }
 $script:oddNames = @{}
@@ -61,9 +64,8 @@ function Select-Queued($lines) {
     $all = @($lines | Where-Object { $_ -and $_ -notmatch '\^\{\}$' } | ForEach-Object { $s, $r = $_ -split '\s+'; @{ Ref = $r -replace "^refs/(remotes/$([regex]::Escape($remote))|app-pipeline|heads|tags)/", ''; Sha = $s; Tag = $r -match '^refs/(app-pipeline|tags)/' } })
     $tagged = @($all | Where-Object { $_.Tag } | ForEach-Object { $_.Ref })
     $all = @($all | Where-Object { $_.Tag -or $tagged -notcontains $_.Ref })
-    # A name goes into a command line and a prompt. Git allows quotes, $ and ; in one: those are never run.
-    foreach ($o in @($all | Where-Object { $_.Ref -cnotmatch '^ready/[A-Za-z0-9][A-Za-z0-9._/+-]*$' })) { if (-not $script:oddNames[$o.Ref]) { $script:oddNames[$o.Ref] = $true; Log "IGNORED: '$($o.Ref)' has characters a branch name may not have here." } }
-    @($all | Where-Object { $_.Ref -cmatch '^ready/[A-Za-z0-9][A-Za-z0-9._/+-]*$' })
+    foreach ($o in @($all | Where-Object { -not (Test-BranchName ($_.Ref -replace '^ready/', '')) })) { if (-not $script:oddNames[$o.Ref]) { $script:oddNames[$o.Ref] = $true; Log "IGNORED: '$($o.Ref)' has characters a branch name may not have here." } }
+    @($all | Where-Object { Test-BranchName ($_.Ref -replace '^ready/', '') })
 }
 # The same, without touching local refs: used while /integrate runs git in this checkout.
 function Get-RemoteQueue {
@@ -193,7 +195,8 @@ function Start-Fixer([string]$branch, [string]$outcome) {
     $fixLog = Join-Path $logs "fixer-$(Get-SafeName $branch)-$(Get-Date -Format 'yyyyMMdd-HHmmss').log"
     $promptFile = "$fixLog.prompt.txt"; $prompt | Set-Content $promptFile
     # Detached and windowless (conhost --headless): a fix can take a long time and must not block the queue.
-    $cmd = "Set-Location -LiteralPath '$wt'; & '$claude' -p (Get-Content -Raw -LiteralPath '$promptFile') --permission-mode auto *>&1 | ForEach-Object { `"`$_`" } | Set-Content -LiteralPath '$fixLog'"
+    $q = { param($path) "'$("$path".Replace("'", "''"))'" }   # a folder may have an apostrophe in its name
+    $cmd = "Set-Location -LiteralPath $(& $q $wt); & $(& $q $claude) -p (Get-Content -Raw -LiteralPath $(& $q $promptFile)) --permission-mode auto *>&1 | ForEach-Object { `"`$_`" } | Set-Content -LiteralPath $(& $q $fixLog)"
     $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
     if (Test-Path $tokenFile) {
         $sec = (Get-Content $tokenFile -Raw).Trim() | ConvertTo-SecureString
@@ -235,7 +238,9 @@ $null = New-Item -ItemType Directory -Force $pinRequests
 $releaseNowFile = Join-Path $state 'release-now'
 $busyFile = Join-Path $state 'busy.json'                # the last run's tests got too little of this computer
 $busyTriesFile = Join-Path $state 'busy-tries.json'     # ready commit -> how many such runs it has had
-. (Join-Path $PSScriptRoot 'busy.ps1'); . (Join-Path $PSScriptRoot 'suite-map.ps1')
+. (Join-Path $PSScriptRoot 'busy.ps1'); . (Join-Path $PSScriptRoot 'suite-map.ps1'); . (Join-Path $PSScriptRoot 'restore-trunk.ps1')
+$runFile = Join-Path $state 'run.json'                  # the coordinator that runs: there afterwards only if it wasn't cleaned up after
+$RunLimit = [double]$Watch.runMinutes
 
 # Past releases for the time estimates (Get-RunModel, Get-RunLength), with when each step of the suite ended.
 function Get-PastRuns {
@@ -455,7 +460,7 @@ function Read-PinRequests {
 function Get-NextVersion {
     if (-not $Pipe.Settings.release.enabled) { return }
     $v = Get-VersionAt $Pipe $main
-    if ($v) { ,@((Step-Version $v) -split '\.' | ForEach-Object { [int]$_ }) }
+    if ($v -and -not (Get-TagTrouble $Pipe)) { ,@((Get-FreeVersion $Pipe $v) -split '\.' | ForEach-Object { [int]$_ }) }
 }
 
 # The at-a-glance board: .pipeline/board.html. It's the template assets/board/index.html with the queue, the running
@@ -590,6 +595,35 @@ function Test-Changed {
     try { $null = Get-Pipeline $root; $true } catch { $script:badPrint = $now; Log "SETTINGS: $($_.Exception.Message) Going on with the old ones."; $false }
 }
 
+# Cleans up after a run, however it ended: a merge half done, or merged and not pushed, would go out with the next one. Returns
+# why it can't yet, or nothing. The caller holds the lock.
+function Complete-Run {
+    $run = Read-Map $runFile; if (-not $run.began) { return }
+    $began = Get-Utc $run.began; $old = Get-Process -Id ([int]$run.pid) -ErrorAction SilentlyContinue
+    if ($old -and [Math]::Abs(($old.StartTime.ToUniversalTime() - (Get-Utc $run.started)).TotalSeconds) -lt 2) {   # its watcher was killed, it wasn't
+        if (((Get-Date).ToUniversalTime() - $began).TotalMinutes -lt $RunLimit) { return "a coordinator that an earlier watcher started is still at work (pid $($run.pid))" }
+        $old.Kill($true); $null = $old.WaitForExit(15000)
+    }
+    try { $did = Restore-Trunk $Pipe $began } catch { return "the last run left something behind on ${trunk}: $($_.Exception.Message)" }
+    if ($did) { Log "REPAIR: the last run ended early. $did" }
+    Remove-Item $runFile; Get-Date -Format o | Set-Content (Join-Path $state 'run-ended')
+}
+
+# The history lines of a run that ended before it wrote them. What it had pushed and taken off the queue is in: nothing else would
+# ever say so. The rest is still queued, so it's tried again.
+function Add-EndedRun($batch, [bool]$late) {
+    $ErrorActionPreference = 'Continue'
+    $at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss'); $why = if ($late) { "the run was stopped after $RunLimit minutes" } else { 'the run ended early' }
+    $waiting = @(Get-RemoteQueue | ForEach-Object { $_.Sha })
+    foreach ($q in $batch) {
+        git merge-base --is-ancestor $q.Sha $main 2>$null; $in = $LASTEXITCODE -eq 0
+        if ($in -and $waiting -notcontains $q.Sha -and -not (git log -1 --format=%H --fixed-strings "--grep=Revert `"Integrate $($q.Branch) (ready $($q.Sha.Substring(0, 7)))" $main)) {
+            $tag = @(git tag --contains $q.Sha --list 'v*' --sort=v:refname)[0]
+            Add-Content $Pipe.History "${at}Z | $($q.Branch) | $(if ($tag) { "released $tag" } else { 'merged (no release)' }) | $why, after its push"
+        } elseif ($late) { Add-Content $Pipe.History "${at}Z | $($q.Branch) | infra | $why" }
+    }
+}
+
 $lastNotReady = $null; $lastPlan = $null; $exit = 0
 # A hold for registered work that comes in after its time ends the chance of another for the same queue (Get-ReleaseDecision -NoHold).
 $holdTargets = @(); $holdDeadline = $null; $holdMissed = $false
@@ -606,7 +640,9 @@ try {
             }
             $able = @($queue | Where-Object { $_.Tries -lt $MaxAttempts })
 
-            $notReady = if ($able.Count -gt 0) { Get-NotReadyReason $Pipe }
+            $notReady = if ($able.Count -gt 0) { Get-HandRun $Pipe }
+            if (-not $notReady -and (Test-Path $runFile)) { $l = Open-Lock $Pipe; if ($l) { try { $notReady = Complete-Run } finally { $l.Dispose() } } }
+            if ($able.Count -and -not $notReady) { $notReady = Get-NotReadyReason $Pipe }
             # The owner's "release now" doesn't wait for a calmer computer.
             if ($able.Count -and -not $notReady -and -not (Test-Path $releaseNowFile)) { $notReady = Get-BusyHold $busyFile { Test-ComputerBusy ([double]$Watch.busyAt) ([double]$Watch.roomGb) } }
             if ($notReady) {
@@ -649,6 +685,8 @@ try {
                 if (@($batch | Where-Object { $_.Release }).Count) { $holdTargets = @(); $holdDeadline = $null; $holdMissed = $false }
                 $lock = $null
                 try { $lock = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None') } catch { Log 'Integration lock is held (someone integrating by hand?); waiting.' }
+                # Asked again with the lock held: one by hand may have started since.
+                if ($lock -and ($hand = Get-HandRun $Pipe)) { $lock.Dispose(); $lock = $null; Log "WAITING: $hand." }
                 if ($lock) {
                     $began = Get-Date
                     try {
@@ -679,8 +717,10 @@ try {
                         $proc = Start-Process $claude -PassThru -NoNewWindow -RedirectStandardOutput $runLog -RedirectStandardError "$runLog.err" `
                             -ArgumentList '-p', "`"$prompt`"", '--allowedTools', $Watch.tools
                         $null = $proc.Handle   # without this, ExitCode is empty once it ends
-                        $ticks = 0
+                        Save-Json $runFile @{ pid = $proc.Id; started = $proc.StartTime.ToUniversalTime().ToString('o'); began = $began.ToUniversalTime().ToString('o') }
+                        $ticks = 0; $late = $false
                         while (-not $proc.WaitForExit(1000)) {
+                            if (((Get-Date) - $began).TotalMinutes -gt $RunLimit) { $late = $true; $proc.Kill($true); $null = $proc.WaitForExit(15000); break }
                             if (++$ticks % 30 -and -not (Test-PinRequest)) { continue }
                             try { Update-View (Get-RemoteQueue); Read-PinRequests; Update-Board } catch { Log "BOARD: error during the run: $($_.Exception.Message)" }
                             Invoke-Tick
@@ -691,6 +731,10 @@ try {
                         Remove-Item Env:APP_PIPELINE_LOCK_HELD, Env:CLAUDE_CODE_OAUTH_TOKEN -ErrorAction SilentlyContinue
                         Log "The coordinator finished (exit $code): $((Get-Content $runLog -Tail 2) -join ' | ')"
                         $script:testing = @()
+                        $left = Complete-Run; if ($left) { Log "WARNING: $left." }
+                        if ($late) { Log "STOPPED: the coordinator was still running after $RunLimit minutes (watcher.runMinutes)." }
+                        $has = @(Get-History | Select-Object -Skip $before | ForEach-Object { $_.Branch }); $silent = @($batch | Where-Object { $has -notcontains $_.Branch })
+                        if ($silent.Count) { Add-EndedRun $silent $late }
 
                         $new = @(Get-History | Select-Object -Skip $before)
                         $titles = Read-Map $titlesFile; $isSplit = $false; $attempts = Get-Attempts; $solo = Read-Map $soloFile
