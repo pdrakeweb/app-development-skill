@@ -37,9 +37,11 @@ try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch {}
 $claude = if ($Watch.claude) { $Watch.claude } else { (Get-Command claude -ErrorAction SilentlyContinue).Source }
 if (-not $claude) { Log 'FATAL: claude is not on PATH.'; exit 1 }
 # How stop-services.ps1 finds this process and asks it to end. The start time tells it from a later one with the same id.
-$pidFile = Join-Path $state 'watcher.json'; $stopFile = Join-Path $state 'stop-watcher'
+$pidFile = Join-Path $state 'watcher.json'; $stopFile = Join-Path $state 'stop-watcher'; $againFile = Join-Path $state 'watcher-again'
 Remove-Item $stopFile -ErrorAction SilentlyContinue
 Save-Json $pidFile @{ pid = $PID; started = (Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o') }
+# After the note above: whoever stops the watcher sees one of the two all the time.
+Remove-Item $againFile -ErrorAction SilentlyContinue
 # Long-lived sign-in for headless runs: the token from `claude setup-token`, encrypted with Windows DPAPI so only this
 # Windows account can read it. Only the watcher's own claude runs get it; other sessions keep the normal sign-in.
 $tokenFile = $Pipe.TokenFile
@@ -60,12 +62,16 @@ function Get-Queue {
     Select-Queued @(git for-each-ref --sort=committerdate --format='%(objectname) %(refname)' "refs/remotes/$remote/ready/" refs/app-pipeline/ready/)
 }
 $script:oddNames = @{}
+# Whether the watcher takes this name. One it doesn't is logged once, and never reaches a command line or a prompt.
+function Test-TakenName([string]$branch, [string]$ref) {
+    if (Test-BranchName $branch) { return $true }
+    if (-not $script:oddNames[$ref]) { $script:oddNames[$ref] = $true; Log "IGNORED: '$ref' has characters a branch name may not have here." }
+    $false
+}
 function Select-Queued($lines) {
     $all = @($lines | Where-Object { $_ -and $_ -notmatch '\^\{\}$' } | ForEach-Object { $s, $r = $_ -split '\s+'; @{ Ref = $r -replace "^refs/(remotes/$([regex]::Escape($remote))|app-pipeline|heads|tags)/", ''; Sha = $s; Tag = $r -match '^refs/(app-pipeline|tags)/' } })
     $tagged = @($all | Where-Object { $_.Tag } | ForEach-Object { $_.Ref })
-    $all = @($all | Where-Object { $_.Tag -or $tagged -notcontains $_.Ref })
-    foreach ($o in @($all | Where-Object { -not (Test-BranchName ($_.Ref -replace '^ready/', '')) })) { if (-not $script:oddNames[$o.Ref]) { $script:oddNames[$o.Ref] = $true; Log "IGNORED: '$($o.Ref)' has characters a branch name may not have here." } }
-    @($all | Where-Object { Test-BranchName ($_.Ref -replace '^ready/', '') })
+    @($all | Where-Object { ($_.Tag -or $tagged -notcontains $_.Ref) -and (Test-TakenName ($_.Ref -replace '^ready/', '') $_.Ref) })
 }
 # The same, without touching local refs: used while /integrate runs git in this checkout.
 function Get-RemoteQueue {
@@ -780,5 +786,5 @@ try {
         if (-not $ranOne -and (Test-Changed)) { Log 'The settings or the plugin changed: starting again.'; $exit = 75; break }
         if (-not $ranOne) { for ($s = 0; $s -lt $PollSeconds -and -not (Test-PinRequest) -and -not (Test-Path $stopFile); $s++) { Start-Sleep -Seconds 1 } }   # a drop on the dashboard is taken at once
     }
-} finally { Remove-Item $pidFile, $stopFile -ErrorAction SilentlyContinue; $mutex.ReleaseMutex(); Log 'Watcher stopped.' }
+} finally { if ($exit -eq 75) { Set-Content $againFile $PID }; Remove-Item $pidFile, $stopFile -ErrorAction SilentlyContinue; $mutex.ReleaseMutex(); Log 'Watcher stopped.' }
 exit $exit

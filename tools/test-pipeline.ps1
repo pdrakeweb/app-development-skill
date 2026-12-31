@@ -257,9 +257,12 @@ try {
     # Two at once: one by hand holds no lock, but it has a fresh log folder.
     $w = New-Work $D 'solo' 'src/solo.txt' 'solo'; $null = Pipe $w work queue; $runs = @(Get-Content "$D/.pipeline/logs/integration-history.md").Count
     $by = "$D/.pipeline/logs/integrate-$((Get-Date).ToUniversalTime().AddMinutes(1).ToString('yyyyMMddTHHmmssZ'))"; $null = New-Item -ItemType Directory $by; 'at work' | Set-Content "$by/01-tests.log"
-    $null = Pipe $D watch -Once; Check 'the watcher waits for a run by hand' "$(@(Get-Content "$D/.pipeline/logs/integration-history.md").Count - $runs) $(Queued $D)" '0 solo'; Remove-Item $by -Recurse
-    # What only that worktree has.
-    'KEY=1' | Set-Content "$w/.env"; $null = Pipe $D watch -Once
+    $null = Pipe $D watch -Once; Check 'the watcher waits for a run by hand' "$(@(Get-Content "$D/.pipeline/logs/integration-history.md").Count - $runs) $(Queued $D)" '0 solo'
+    $two = '.pipeline/logs/integrate-20200101T000000Z'; $null = New-Item -ItemType Directory "$D/$two"; Has 'a second one by hand is refused' (Pipe $D preflight -Logs $two) 'not ready: someone integrates by hand'
+    Add-Content "$D/.pipeline/logs/integration-history.md" "$((Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss'))Z | - | skipped | not ready"; $null = New-Item "$D/$two/ENDED"
+    $null = Pipe $D watch -Once; Check "and its history line doesn't end the wait for the first" "$(@(Get-Content "$D/.pipeline/logs/integration-history.md").Count - $runs) $(Queued $D)" '1 solo'; $null = New-Item "$by/ENDED"
+    # What only that worktree has: a copied file the worker changed is no copy any more.
+    Edit-Settings $D { param($s) $s.worktrees = @{ copy = @('.env') } } 'Copies'; 'KEY=0' | Set-Content "$D/.env"; 'KEY=1' | Set-Content "$w/.env"; $null = Pipe $D watch -Once
     Has 'a merged worktree with an ignored file of its own is kept' (Get-Content "$D/.pipeline/logs/integration-history.md" -Tail 1) 'solo \| released v0\.0\.1 .*may be the only copy \(\.env\)'
     Check 'and the file is there' "$(Get-Content "$w/.env")" 'KEY=1'
     # Three attempts.
@@ -340,7 +343,8 @@ try {
     $null = Pipe $A watch -Once; $tag = "$(G $A describe --tags --abbrev=0 --match 'v*' origin/main)".Substring(1)
     Check 'pre-release: built, checked and kept' "$(Get-Content "$A/.pipeline/prereleases/alpha-$tag.1-prerelease.txt" -ErrorAction SilentlyContinue)" "$tag.1"
     Check 'pre-release: no tag, and its worktree is gone' "$(G $A tag --list "v$tag.1")$(Test-Path "$A/.pipeline/prerelease-build")" 'False'
-    $pr2 = New-Work $A 'risky' 'src/newformat.txt' 'x'; $null = Pipe $pr2 work prerelease; $null = Pipe $A watch -Once
+    $pr2 = New-Work $A 'risky' 'src/newformat.txt' 'x'; $null = Pipe $pr2 work prerelease; $null = G $A push origin 'HEAD:refs/tags/prerelease/$(calc)'; $null = Pipe $A watch -Once
+    Has 'pre-release: an odd name is left out, and said' (Get-Content "$A/.pipeline/logs/watcher.log") "IGNORED: 'prerelease/\`$\(calc\)'"; $null = G $A push origin ':refs/tags/prerelease/$(calc)'
     Has 'pre-release: refused by the project, with its reason' (Get-Content "$A/.pipeline/state/prereleases-done.txt" -Tail 1) 'risky\t\w+\trefused.*a format the release cannot open'
     $f1 = New-Work $A 'sick' 'src/sick.txt' 'BROKEN'; $null = Pipe $f1 work queue; $null = Pipe $A watch -Once
     Check 'a failed branch with nobody on it gets a fixer' (WaitFor { Select-String 'FIXER in .*sick' "$T/bin/messages.log" -Quiet })
@@ -375,11 +379,24 @@ try {
     # ---- the sign-in task ----
     if ($Tasks) {
         Edit-Settings $B { param($s) $s.name = 'ZZ rehearsal beta' } 'Name'
-        $null = Pipe $B stop; $said = Pipe $B autostart -On
+        # The change of name makes it restart itself. A stop that falls in between must still end it.
+        $null = WaitFor { Test-Path "$B/.pipeline/state/watcher-again" }; Has 'stop: in the middle of its own restart' (Pipe $B stop -Only Watcher) 'Release watcher \(pid \d+\) stopped'
+        Start-Sleep 5; Check 'stop: and none comes up afterwards' (Test-Path "$B/.pipeline/state/watcher.json") 'False'; $said = Pipe $B autostart -On
         Has 'autostart: registered' $said 'Registered \\App pipeline\\ZZ rehearsal beta release watcher'
-        $t = @(Get-ScheduledTask -TaskPath '\App pipeline\' | Where-Object TaskName -like 'ZZ rehearsal beta*')
-        Check 'autostart: one task, running the launcher' "$($t.Count) $($t[0].Actions[0].Arguments -match 'beta\\\.claude\\pipeline\.ps1.* watch$')" '1 True'
-        $null = Pipe $B autostart -Off
+        $task = @(Get-ScheduledTask -TaskPath '\App pipeline\' | Where-Object TaskName -like 'ZZ rehearsal beta*')
+        Check 'autostart: one task, running the launcher' "$($task.Count) $($task[0].Actions[0].Arguments -match 'beta\\\.claude\\pipeline\.ps1.* watch$')" '1 True'
+        # Started by the real task, and again straight after a stop. A task gets none of this rehearsal's settings, so the launcher
+        # sets them first: it must not find the real plugin, home or Claude.
+        $launch = "$B/.claude/pipeline.ps1"; $real = Get-Content $launch -Raw; $real | Set-Content "$B/.claude/pipeline-real.ps1" -NoNewline
+        (@('USERPROFILE', 'HOME', 'CLAUDE_CONFIG_DIR', 'APP_PIPELINE_HOME') | ForEach-Object { "`$env:$_ = '$([Environment]::GetEnvironmentVariable($_))'" }) + '& "$PSScriptRoot/pipeline-real.ps1" @args; exit $LASTEXITCODE' | Set-Content $launch
+        $pids = foreach ($i in 1, 2) {
+            $said = Pipe $B autostart -On -StartNow; Has "autostart: start $i says which process runs" $said 'started \(pid \d+\)'
+            $id = if ("$said" -match 'started \(pid (\d+)\)') { $Matches[1] }; $id
+            Check "autostart: and it does, alone, after start $i" "$((Get-Content "$B/.pipeline/state/watcher.json" -Raw | ConvertFrom-Json).pid -eq $id) $([bool](Get-Process -Id $id -ErrorAction SilentlyContinue))" 'True True'
+            if ($i -eq 1) { Has 'autostart: one that runs is not started twice' (Pipe $B autostart -On -StartNow) "already running \(pid $id\)"; $null = Pipe $B stop -Only Watcher }
+        }
+        Check 'autostart: the second is a new one, and the first is gone' "$($pids[0] -ne $pids[1]) $([bool](Get-Process -Id $pids[0] -ErrorAction SilentlyContinue))" 'True False'
+        $null = Pipe $B autostart -Off; $real | Set-Content $launch -NoNewline; Remove-Item "$B/.claude/pipeline-real.ps1"
         Check 'autostart: removed' @(Get-ScheduledTask | Where-Object TaskName -like 'ZZ rehearsal beta*').Count 0
         $null = Start-Watch $B; $null = WaitFor { Test-Path "$B/.pipeline/state/watcher.json" }
     }

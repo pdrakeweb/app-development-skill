@@ -1,7 +1,7 @@
 # Starts this project's watcher at Windows sign-in, hidden, as you (not elevated); and its Remote Control server when
 # watcher.remoteControl is on. Nothing starts at sign-in until this is run with -On.
 #   autostart              what is registered now
-#   autostart -On          register, or update; -StartNow starts them too
+#   autostart -On          register, or update; -StartNow starts them too, once an old one is gone, and checks that one runs
 #   autostart -Off         stop them and remove the tasks
 # The tasks run the project's launcher, not a script inside the plugin, so a plugin update can't leave them pointing at a
 # folder that's gone. Their names carry this project's key, so two projects never share one.
@@ -29,6 +29,7 @@ if (-not (Test-Path $Pipe.Launcher)) { throw "Missing $($Pipe.Launcher): run set
 # which is gone after its next update.
 $pwsh = (Get-Command pwsh).Source
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$failed = $false
 foreach ($name in $both.Keys) {
     if ($both[$name] -eq 'remote' -and -not $Pipe.Settings.watcher.remoteControl) { continue }
     # conhost --headless gives the script a console with no window. Plain "pwsh -WindowStyle Hidden" isn't enough on
@@ -43,6 +44,12 @@ foreach ($name in $both.Keys) {
     Register-ScheduledTask -TaskPath $folder -TaskName $name -Action $action -Trigger $trigger -Settings $settings `
         -Principal $principal -Description "$($Pipe.Root): $($both[$name])" -Force | Out-Null
     Write-Host "Registered $folder$name"
-    if ($StartNow) { Start-ScheduledTask -TaskPath $folder -TaskName $name; Write-Host '  started' }
+    if ($StartNow) {
+        $r = Start-Once { (Get-Mine $name).State } {
+            if ($both[$name] -eq 'remote') { Get-Noted (Read-Map (Join-Path $Pipe.State 'remote-control.json')).script } else { Get-Noted (Read-Map (Join-Path $Pipe.State 'watcher.json')) }
+        } { Start-ScheduledTask -TaskPath $folder -TaskName $name }
+        Write-Host "  $($r.Text)"; if (-not $r.Ok) { $failed = $true }
+    }
 }
 Write-Host "Logs: $($Pipe.Logs)"
+if ($failed) { exit 1 }

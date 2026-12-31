@@ -61,6 +61,43 @@ try {
     $null = G2 merge --no-ff --no-commit feat -m 'My merge'
     Check "trunk: someone else's isn't" $(try { Restore-Trunk $Pipe2 $since } catch { "$_" }) "a merge that isn't the coordinator's is under way ('My merge')"; $null = G2 merge --abort
 
+    # A push that fails, for a reason that isn't a newer trunk.
+    "#!/bin/sh`nif [ -f ../push-down ]; then echo no space left; exit 1; fi; exit 0" | Set-Content "$C/o.git/hooks/pre-receive" -NoNewline
+    if (-not $IsWindows) { chmod +x "$C/o.git/hooks/pre-receive" }
+    $one = { $null = G2 merge --no-ff feat -m "Integrate feat (ready $fs)"; $null = G2 tag -a v0.9.0 -m x }
+    $null = New-Item "$C/push-down"; & $one; $said = P2 'push-trunk' -Base $at -Tag v0.9.0
+    Check 'push: one that fails leaves the trunk as it was, and no tag' "$c2 $("$(G2 rev-parse HEAD)" -eq $at) '$(G2 tag)'" "1 True ''"; Has2 'push: and says why' $said '^NOT PUSHED \(.*(rejected|declined).*v0\.9\.0 is gone'
+    & $one; Commit2 'theirs.txt' 'x' 'Made during the run'; $said = P2 'push-trunk' -Base $at -Tag v0.9.0
+    Check "push: someone's own commit made meanwhile is not taken off" "$c2 $(Test-Path "$C/r/theirs.txt") $($said -match "'Made during the run' among them")" '2 True True'
+    $null = G2 reset --keep $at; $null = G2 tag -d v0.9.0; Remove-Item "$C/push-down"; & $one; $said = P2 'push-trunk' -Base $at -Tag v0.9.0
+    Check 'push: one that works, with its tag' "$said $c2 $(G2 rev-list --count origin/main..main) $(@(G2 ls-remote origin refs/tags/v0.9.0).Count)" 'pushed 0 0 1'
+    # Back to where the next ones start. Only a throwaway remote is ever forced.
+    $null = G2 push origin :refs/tags/v0.9.0; $null = G2 tag -d v0.9.0; $null = G2 reset --keep $at; $null = G2 push --force origin main
+
+    # One integration at a time: a run by hand is known by its log folder.
+    New-PipelineFolders $Pipe2; $stamp = { param($m) "integrate-$((Get-Date).ToUniversalTime().AddMinutes($m).ToString('yyyyMMddTHHmmssZ'))" }
+    $h1 = & $stamp -2; $h2 = & $stamp -1; $null = New-Item -ItemType Directory "$($Pipe2.Logs)/$h1"; Check 'by hand: its own folder is no other run' (P2 'preflight' -Logs ".pipeline/logs/$h1") "ready: r, $($Pipe2.Root), trunk main on origin"
+    Has2 'by hand: a folder has to be there' (P2 'preflight' -Logs ".pipeline/logs/$h2") '^not ready: make the log folder'
+    $null = New-Item -ItemType Directory "$($Pipe2.Logs)/$h2"; Has2 'by hand: the second of two is refused' (P2 'preflight' -Logs ".pipeline/logs/$h2") "^not ready: someone integrates by hand \($h1"
+    'skipped' | Add-Content $Pipe2.History; $null = New-Item "$($Pipe2.Logs)/$h2/ENDED"; Has2 "by hand: that one's history line doesn't end the first" (Get-HandRun $Pipe2) $h1
+    $null = New-Item "$($Pipe2.Logs)/$h1/ENDED"; Check 'by hand: ENDED does' "$(Get-HandRun $Pipe2)" ''
+    Remove-Item "$($Pipe2.Logs)/$h1/ENDED"; (Get-Item "$($Pipe2.Logs)/$h1").LastWriteTime = (Get-Date).AddMinutes(-30); Check 'by hand: so do ten quiet minutes' "$(Get-HandRun $Pipe2)" ''
+    if ($IsWindows) {
+        'Start-Sleep 120' | Set-Content "$C/integration-suite.ps1"; $quiet = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "$C/integration-suite.ps1", '-LogDir', ".pipeline/logs/$h1/suite", '-Base', 'x'
+        try { Has2 'by hand: but not while its checks still run' (Get-HandRun $Pipe2) "checks still run \($h1\)" } finally { $quiet.Kill(); $quiet.WaitForExit() }
+    }
+    Remove-Item "$($Pipe2.Logs)/$h1", "$($Pipe2.Logs)/$h2" -Recurse
+
+    # What a worktree has that nothing else has: a copied file only counts as a copy while it is one.
+    $wt = "$C/wt"; $null = G2 worktree add --detach $wt; "*.env`nlocal/`nbuild/`nkey.jks" | Set-Content "$C/r/.git/info/exclude"
+    $Pipe2.Settings.worktrees.copy = @('a.env', 'local/', 'key.jks'); $null = New-Item -ItemType Directory "$C/r/local", "$wt/local", "$wt/build"
+    foreach ($d in "$C/r", $wt) { 'KEY=1' | Set-Content "$d/a.env"; 'x' | Set-Content "$d/local/x" }; 'o' | Set-Content "$wt/build/o"
+    Check 'cleanup: copies and build output can go' "$(Get-OddIgnored $Pipe2 $wt)" ''
+    'KEY=2' | Set-Content "$wt/a.env"; Check 'cleanup: a copy that was changed cannot' "$(Get-OddIgnored $Pipe2 $wt)" 'a.env'; 'KEY=1' | Set-Content "$wt/a.env"
+    'y' | Set-Content "$wt/local/y"; Check 'cleanup: nor a copied folder with something new' "$(Get-OddIgnored $Pipe2 $wt)" 'local/'; Remove-Item "$wt/local/y"
+    'k' | Set-Content "$wt/key.jks"; Check "cleanup: nor a copy whose original is gone" "$(Get-OddIgnored $Pipe2 $wt)" 'key.jks'
+    $null = G2 worktree remove --force $wt; Remove-Item "$C/r/a.env", "$C/r/local", "$C/r/.git/info/exclude" -Recurse
+
     # Three attempts at one branch, each with something new. The second failure reverts the first attempt's return too.
     $null = G2 switch feat
     foreach ($i in 1..4) {
@@ -97,6 +134,21 @@ try {
     '{ bad' | Set-Content "$C/r/.claude/pipeline.json"; $said = Setup2 -Uninstall -Apply
     Check 'uninstall: refused while the settings cannot be read' "$c2 $($said -match "Can't take it out") $($said -match 'stop:') $(Test-Path "$C/r/.claude/pipeline.json")" '78 True False True'
 } finally { Remove-Item $C -Recurse -Force }
+
+# ---- starting a task's program: exactly one afterwards ----
+$me = Get-Process -Id $PID
+function Try-Start([scriptblock]$state, [scriptblock]$process, [int]$seconds = 5) { $script:tick = 0; $script:starts = 0; $r = Start-Once $state $process { $script:starts++; $script:startedAt = $script:tick } $seconds; "$($r.Ok) $script:starts $($r.Text)" }
+Check 'start: waits for an old one whose task has ended' "$(Try-Start { 'Ready' } { if (++$script:tick -le 3 -or $script:starts) { $me } }) $script:startedAt" "True 1 started (pid $PID) 4"
+Check 'start: and for a task that outlives its program' "$(Try-Start { if (++$script:tick -le 3) { 'Running' } else { 'Ready' } } { if ($script:starts) { $me } }) $script:startedAt" "True 1 started (pid $PID) 4"
+Has2 'start: one that runs is left alone' (Try-Start { 'Running' } { $me }) '^True 0 already running'
+Has2 'start: one started another way is not doubled' (Try-Start { 'Ready' } { $me } 1) '^False 0 NOT STARTED: .*still runs'
+Has2 'start: one that never comes up is said' (Try-Start { 'Ready' } { } 1) '^False 1 NOT RUNNING'
+
+# ---- the runbook uses the scripts the tests try ----
+$book = Get-Content (Join-Path $S '../../integrate/SKILL.md') -Raw
+Check 'runbook: the trunk is pushed by the script, both times' "$([regex]::Matches($book, 'PIPE push -Base').Count) $($book -cmatch 'git push[^`\n]* TRUNK')" '2 False'
+Check 'runbook: preflight names its folder, before and after the fetch' "$([regex]::Matches($book, 'PIPE preflight -Logs').Count) $([regex]::Matches($book, 'PIPE preflight(?! -Logs)').Count)" '2 0'
+Check 'runbook: a run says when it is over, and picks no odd name' "$($book -match 'touch "\$LOGS/ENDED"') $($book -match 'grep -E ''/ready/\[A-Za-z0-9\]')" 'True True'
 
 # ---- settings ----
 $d = Get-DefaultSettings
@@ -263,10 +315,10 @@ try {
         # ---- a worker's device test makes way ----
         function Yield([string]$run) { $o = & pwsh -NoProfile -File "$S/yield.ps1" -Run $run -Cleanup "Set-Content '$T/clean.txt' x" -Every 0.3; $c = $LASTEXITCODE; "$c $("$o" -replace '[:.].*') $(Test-Path "$T/clean.txt")"; Remove-Item "$T/clean.txt" -ErrorAction SilentlyContinue }
         Check 'yield: the command''s own exit code, and its cleanup' (Yield 'exit 5') '5  True'
-        New-Item -ItemType Directory -Force .pipeline/logs | Out-Null
-        Check 'yield: stops when an integration starts' (Yield "New-Item -ItemType Directory '$T/l/.pipeline/logs/integrate-1' | Out-Null; Start-Sleep 60; Set-Content '$T/late.txt' x") '2 MADE WAY True'
+        New-Item -ItemType Directory -Force .pipeline/logs | Out-Null; $run = "$T/l/.pipeline/logs/integrate-$((Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ'))"
+        Check 'yield: stops when an integration starts' (Yield "New-Item -ItemType Directory '$run' | Out-Null; Start-Sleep 60; Set-Content '$T/late.txt' x") '2 MADE WAY True'
         Check 'yield: does not start beside one' (Yield "Set-Content '$T/late.txt' x") '2 NOT STARTED False'; Check 'yield: and what it stopped is gone' (Test-Path "$T/late.txt") 'False'
-        Start-Sleep -Milliseconds 50; 'done' | Set-Content .pipeline/logs/integration-history.md; Check 'yield: once that one has written its result, it may' (Yield 'exit 0') '0  True'
+        $null = New-Item "$run/ENDED"; Check 'yield: once that one has ended, it may' (Yield 'exit 0') '0  True'
     } finally { Pop-Location }
     $start = "$(G rev-parse HEAD)"
 
@@ -322,7 +374,7 @@ try {
 
     # ---- the watcher's own small functions, taken from its source ----
     $ast = [Management.Automation.Language.Parser]::ParseFile("$S/watch-releases.ps1", [ref]$null, [ref]$null)
-    foreach ($n in 'Get-WebAddress', 'Select-Queued') { . ([scriptblock]::Create($ast.Find({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq $n }, $true).Extent.Text)) }
+    foreach ($n in 'Get-WebAddress', 'Test-TakenName', 'Select-Queued') { . ([scriptblock]::Create($ast.Find({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq $n }, $true).Extent.Text)) }
     foreach ($c in @(@('https://user:token@github.com/o/r.git', 'https://github.com/o/r'), @('git@github.com:o/r.git', 'https://github.com/o/r'), @('ssh://git@host/o/r', 'https://host/o/r'), @('C:/repos/r.git', ''))) { Check "links: $($c[0] -replace 'token', '***')" (Get-WebAddress $c[0]) $c[1] }
     $remote = 'origin'; $script:oddNames = @{}; function Log($x) { }
     Check 'queue: a tag wins over a branch of that name' "$((Select-Queued @('aaa refs/remotes/origin/ready/x/y', 'bbb refs/app-pipeline/ready/x/y')).Sha)" 'bbb'

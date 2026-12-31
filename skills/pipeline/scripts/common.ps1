@@ -190,14 +190,23 @@ function Get-GitPaths([string[]]$Arguments) {
     $out | Where-Object { $_ }
 }
 # What a worktree holds that git ignores and nobody can make again: a .env, for one. Removing the worktree would delete it
-# without a word. What can: the pipeline's own logs, common build output, the files the project copies into each worktree (worktrees.copy) and what it
-# lists itself (worktrees.ignored).
+# without a word. What can: the pipeline's own logs, common build output, what the project lists itself (worktrees.ignored), and a
+# file it copies into each worktree (worktrees.copy) while that is still the same as the main checkout's. One the worker changed isn't.
 function Get-OddIgnored($Pipe, [string]$Worktree) {
     $fine = @(
         '^\.pipeline/$', '^\.gradle/$', '^\.kotlin/$', '^(.+/)?(build|dist|target|bin|obj|node_modules|coverage)/$', '^(.+/)?(__pycache__|\.pytest_cache|\.venv)/$', '^(.+/)?.+\.pyc$'
-    ) + @($Pipe.Settings.worktrees.copy | Where-Object { $_ } | ForEach-Object { '^' + [regex]::Escape($_) + '$' }) + @($Pipe.Settings.worktrees.ignored | Where-Object { $_ })
+    ) + @($Pipe.Settings.worktrees.ignored | Where-Object { $_ })
+    $copied = @($Pipe.Settings.worktrees.copy | Where-Object { $_ } | ForEach-Object { ($_ -replace '\\', '/').TrimEnd('/') })
     Get-GitPaths @('-C', $Worktree, 'status', '--porcelain', '--ignored') | Where-Object { $_ -like '!! *' } | ForEach-Object { $_.Substring(3).Trim('"') } |
-        Where-Object { $e = $_; -not ($fine | Where-Object { $e -match $_ }) }
+        Where-Object { $e = $_; -not ($fine | Where-Object { $e -match $_ }) } |
+        Where-Object { $copied -notcontains $_.TrimEnd('/') -or -not (Test-SameCopy (Join-Path $Worktree $_) (Join-Path $Pipe.Root $_)) }
+}
+# Whether a file, or every file in a folder, is in the other place too with the same content.
+function Test-SameCopy([string]$Here, [string]$There) {
+    if (Test-Path -LiteralPath $Here -PathType Leaf) { return (Test-Path -LiteralPath $There -PathType Leaf) -and (Get-FileHash -LiteralPath $Here).Hash -eq (Get-FileHash -LiteralPath $There).Hash }
+    $top = (Get-Item -LiteralPath $Here -Force).FullName.TrimEnd('\', '/')
+    foreach ($f in Get-ChildItem -LiteralPath $Here -Recurse -File -Force) { if (-not (Test-SameCopy $f.FullName (Join-Path $There $f.FullName.Substring($top.Length + 1)))) { return $false } }
+    $true
 }
 function Get-SafeName([string]$Text) { $Text -replace '[^A-Za-z0-9._-]', '-' }
 function Get-NormalPath([string]$Path) { ($Path -replace '/', '\').TrimEnd('\').ToLowerInvariant() }
@@ -207,21 +216,50 @@ function Read-Map([string]$File) { if (Test-Path -LiteralPath $File) { $m = Read
 function Save-Json([string]$File, $Value) { $tmp = "$File.tmp"; $Value | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $tmp -Encoding utf8; Move-Item -LiteralPath $tmp $File -Force }
 function Open-Lock($Pipe) { try { [IO.File]::Open($Pipe.Lock, 'OpenOrCreate', 'ReadWrite', 'None') } catch { $null } }
 
-# Whether an integration is running, in words, or nothing. The watcher holds the lock open during one. A run by hand holds
-# none, but writes logs, and its history lines last of all.
+# The process a note in .pipeline/state names, only if it's still that one: ids are used again.
+function Get-Noted($Note) {
+    if (-not $Note.pid) { return }
+    $found = Get-Process -Id ([int]$Note.pid) -ErrorAction SilentlyContinue
+    if ($found -and [Math]::Abs(($found.StartTime.ToUniversalTime() - (Get-Utc $Note.started)).TotalSeconds) -lt 2) { $found }
+}
+# Starts a task's program so that exactly one runs afterwards, and says which. A task starts nothing while it still runs, and a
+# second watcher ends at once while the first is alive; the program and its task end some seconds apart, in either order. So: wait
+# until both are gone, start, then look for the new process. $State gives the task's state, $Process the live process or nothing.
+function Start-Once([scriptblock]$State, [scriptblock]$Process, [scriptblock]$Start, [int]$Seconds = 60) {
+    $until = (Get-Date).AddSeconds($Seconds)
+    while ($true) {
+        $p = & $Process; $busy = "$(& $State)" -eq 'Running'
+        if ($p -and $busy) { return @{ Ok = $true; Text = "already running (pid $($p.Id)); to restart it, stop it first" } }
+        if (-not $p -and -not $busy) { break }
+        if ((Get-Date) -gt $until) { return @{ Ok = $false; Text = $(if ($p) { "NOT STARTED: one that this task didn't start still runs (pid $($p.Id)). Stop it first" } else { 'NOT STARTED: its task still runs, but nothing is at work in it' }) } }
+        Start-Sleep -Milliseconds 500
+    }
+    & $Start; $until = (Get-Date).AddSeconds($Seconds)
+    while (-not ($p = & $Process)) { if ((Get-Date) -gt $until) { return @{ Ok = $false; Text = "NOT RUNNING $Seconds seconds after its start" } }; Start-Sleep -Milliseconds 500 }
+    @{ Ok = $true; Text = "started (pid $($p.Id))" }
+}
+
+# Whether an integration is running, in words, or nothing. The watcher holds the lock open during one. A run by hand can't.
 function Get-Integration($Pipe) {
     if (Test-Path -LiteralPath $Pipe.Lock) { $l = Open-Lock $Pipe; if ($l) { $l.Dispose() } else { return 'an integration is running' } }
     Get-HandRun $Pipe
 }
-# The half about a run by hand. The watcher asks this once it holds the lock itself: such a run makes its log folder before it
-# looks at the lock, so of the two at least one always sees the other. The watcher notes when a run of its own is over
-# (run-ended), since one that crashed wrote no history.
-function Get-HandRun($Pipe) {
-    $newest = Get-ChildItem $Pipe.Logs -Directory -Filter 'integrate-*' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1 |
-        ForEach-Object { $_; Get-ChildItem $_.FullName -Recurse -File -ErrorAction SilentlyContinue } | Sort-Object LastWriteTime | Select-Object -Last 1
-    if (-not $newest -or $newest.LastWriteTime -lt (Get-Date).AddMinutes(-10)) { return }
-    foreach ($f in $Pipe.History, (Join-Path $Pipe.State 'run-ended')) { if ((Test-Path $f) -and (Get-Item $f).LastWriteTime -ge $newest.LastWriteTime) { return } }
-    "an integration wrote $($newest.Name) in the last 10 minutes"
+# The half about a run by hand, which is known by its log folder: it makes that before it looks at the lock, and the watcher takes the
+# lock before it looks for the folder, so whichever starts second sees the first. A run is over once its folder has ENDED in it. One
+# that forgot is over after 10 quiet minutes, unless its checks still run: they can be quiet for much longer. The watcher notes when
+# a run of its own is over (run-ended), since one that crashed wrote no ENDED. $Own is the asker's own folder.
+function Get-HandRun($Pipe, [string]$Own) {
+    $from = (Get-Date).ToUniversalTime().AddDays(-1).ToString('yyyyMMddTHHmmssZ'); $mine = if ($Own) { Split-Path $Own -Leaf }
+    $open = @(Get-ChildItem $Pipe.Logs -Directory -Filter 'integrate-*' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -ne $mine -and $_.Name.Substring(10) -ge $from -and -not (Test-Path (Join-Path $_.FullName 'ENDED')) })
+    if (-not $open.Count) { return }
+    $checks = if ($IsWindows) { @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.CommandLine)" }) -match '\s"?suite"?\s|integration-suite\.ps1' }
+    $f = Join-Path $Pipe.State 'run-ended'; $ended = if (Test-Path $f) { (Get-Item $f).LastWriteTime } else { [datetime]::MinValue }
+    foreach ($d in $open) {
+        if (@($checks) -match [regex]::Escape($d.Name)) { return "an integration's checks still run ($($d.Name))" }
+        $last = @($d) + @(Get-ChildItem $d.FullName -Recurse -File -ErrorAction SilentlyContinue) | Sort-Object LastWriteTime | Select-Object -Last 1
+        if ($last.LastWriteTime -gt (Get-Date).AddMinutes(-10) -and $last.LastWriteTime -gt $ended) { return "someone integrates by hand ($($d.Name) was written to in the last 10 minutes)" }
+    }
 }
 
 # Files where there must be none, by the project's own guards. Returns why nothing may run, or nothing.

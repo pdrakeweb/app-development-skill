@@ -7,18 +7,12 @@
 #   one in this folder is refused ("already served") until it is deleted.
 # - The watcher may be mid-merge on the trunk. This takes the integration lock first, so it waits for a running
 #   integration to finish (up to -WaitMinutes), then asks the watcher to end while it's idle.
-# - Stop-ScheduledTask only ends the task's headless console host; the scripts under it keep running.
+# - Stop-ScheduledTask only ends the task's headless console host; the scripts under it keep running, for seconds or for good.
 param([ValidateSet('All', 'RemoteControl', 'Watcher')] [string]$Only = 'All', [int]$WaitMinutes = 45)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 $Pipe = Get-Pipeline; New-PipelineFolders $Pipe
 
-# The process a note names, only if it's still that one: ids are used again.
-function Get-Noted($note) {
-    if (-not $note.pid) { return }
-    $found = Get-Process -Id ([int]$note.pid) -ErrorAction SilentlyContinue
-    if ($found -and [Math]::Abs(($found.StartTime.ToUniversalTime() - (Get-Utc $note.started)).TotalSeconds) -lt 2) { $found }
-}
 # Delivers Ctrl+C to every process on the console that $consolePid is attached to. Runs in a separate hidden pwsh
 # because a process must leave its own console to attach to another.
 function Send-CtrlC([int]$consolePid) {
@@ -66,8 +60,13 @@ function Stop-RemoteControl {
     Remove-Item $file -ErrorAction SilentlyContinue
 }
 
+function Test-Again { $f = Get-Item (Join-Path $Pipe.State 'watcher-again') -ErrorAction SilentlyContinue; $f -and $f.LastWriteTime -gt (Get-Date).AddSeconds(-60) }
 function Stop-Watcher {
-    $file = Join-Path $Pipe.State 'watcher.json'; $watcher = Get-Noted (Read-Map $file)
+    $file = Join-Path $Pipe.State 'watcher.json'
+    # Between the two halves of its own restart there is none for some seconds, and then there is one again (watcher-again, written
+    # before the old note goes and removed once the new one is there). The last look is for one that came up in between.
+    while (-not ($watcher = Get-Noted (Read-Map $file)) -and (Test-Again)) { Start-Sleep -Milliseconds 300 }
+    if (-not $watcher) { $watcher = Get-Noted (Read-Map $file) }
     if (-not $watcher) { Write-Host 'Release watcher: not running.'; return }
     $deadline = (Get-Date).AddMinutes($WaitMinutes); $lock = $null; $said = $false
     while (-not ($lock = Open-Lock $Pipe)) {
@@ -81,6 +80,7 @@ function Stop-Watcher {
         if ($watcher.WaitForExit(90000)) { Write-Host "Release watcher (pid $($watcher.Id)) stopped." }
         else { Stop-Process -Id $watcher.Id -Force; Remove-Item $file -ErrorAction SilentlyContinue; Write-Host "Release watcher (pid $($watcher.Id)) didn't answer, so it was ended while idle." }
     } finally { $lock.Dispose() }
+    if (Test-Again) { Stop-Watcher }     # it had just decided to start again: end that one too
 }
 
 if ($Only -in 'All', 'RemoteControl') { Stop-RemoteControl }

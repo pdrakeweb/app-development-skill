@@ -17,6 +17,7 @@ $table = [ordered]@{
     'preflight'       = @('integrate', 'preflight.ps1', 'may an integration start now?')
     'suite'           = @('integrate', 'integration-suite.ps1', 'the checks a change needs')
     'reverts'         = @('integrate', 'reverts.ps1', "a branch's reverts to undo before it is merged again")
+    'push'            = @('integrate', 'push-trunk.ps1', 'push the trunk and its tag, or put both back')
     'trailers'        = @('integrate', 'trailers.ps1', 'lines a commit message must have')
     'tests'           = @('integrate', 'release-tests.ps1', 'the device tests a release runs, and when all last passed')
     'level'           = @('integrate', 'release-level.ps1', 'point, minor or major')

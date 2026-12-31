@@ -21,7 +21,8 @@ function Get-PrereleaseQueue {
         $sha, $ref = $l -split ' ', 2
         $sha = (git rev-parse "$sha^{commit}" 2>$null)
         $branch = $ref -replace '^refs/app-pipeline/prerelease/', ''
-        if (-not $sha -or $branch -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._/+-]*$' -or $done -contains "$branch@$sha") { continue }
+        if (-not (Test-TakenName $branch "prerelease/$branch")) { continue }
+        if (-not $sha -or $done -contains "$branch@$sha") { continue }
         $f = Join-Path $workDir "prerelease/$(Get-SafeName $branch).json"
         $e = if (Test-Path $f) { try { Get-Content $f -Raw | ConvertFrom-Json } catch { $null } }
         [pscustomobject]@{ Branch = $branch; Sha = $sha; Worktree = $(if ($e -and $e.sha -eq $sha) { $e.worktree }); Summary = $(if ($e) { $e.summary }); At = $(if ($e) { $e.at }) }

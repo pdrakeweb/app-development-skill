@@ -35,19 +35,21 @@ Append **one line per branch in the batch** to `.pipeline/logs/integration-histo
 `<UTC time> | <branch> | <outcome> | <detail>`, the time as `YYYY-MM-DD HH:MM:SSZ`. Outcomes: `released vX.Y.Z`,
 `merged (no release)`, `reverted`, `rejected (conflict)`, `split`, `infra`, `skipped`, `empty`. Use these words exactly: the
 watcher reads each branch's outcome to tell its worker, start a fixer, or retry. If the run stops before it has a batch,
-write one line with `-` as the branch. Make these lines the last thing you do, on every path, including the stops.
+write one line with `-` as the branch. Make these lines the last thing you do, on every path, including the stops. Then, on every
+path too, `touch "$LOGS/ENDED"`: a run by hand is known by its log folder, and the watcher waits for one that hasn't ended.
 
 ## 0. Preconditions. Stop (outcome `skipped`) if any fails, and change nothing
 
 ```bash
 PIPE="pwsh -NoProfile -File .claude/pipeline.ps1"
 TS=$(date -u +%Y%m%dT%H%M%SZ); LOGS=.pipeline/logs/integrate-$TS; mkdir -p "$LOGS"
-$PIPE preflight      # must print "ready: ..., trunk TRUNK on REMOTE"; otherwise it says why not
+$PIPE preflight -Logs "$LOGS"      # must print "ready: ..., trunk TRUNK on REMOTE"; otherwise it says why not
 ```
 
 It checks that this is the main checkout, on the trunk, with no change to a tracked file, that none of the project's guards is
 tripped (a file that would start a paid test, for one), that the trunk has nothing the remote lacks, and that no other integration
-is running.
+is running. A run by hand can't hold the lock the watcher holds, so its log folder stands for it: make it before preflight, as above,
+and never write into another run's.
 
 Then sync, and ask again, since only now is it known what the remote has:
 
@@ -55,7 +57,7 @@ Then sync, and ask again, since only now is it known what the remote has:
 2. `git fetch REMOTE --no-tags "refs/tags/v*:refs/tags/v*"`, so a version tagged elsewhere isn't used again. Never with `--prune`:
    that deletes tags. `would clobber existing tag` means that one tag differs here: name it in your report and go on.
 3. `git merge --ff-only REMOTE/TRUNK`. If that fails, the two have diverged: stop and say so.
-4. `$PIPE preflight` once more. **A local trunk that is ahead doesn't fail step 3, so this is what catches it:** a commit of someone's
+4. `$PIPE preflight -Logs "$LOGS"` once more. **A local trunk that is ahead doesn't fail step 3, so this is what catches it:** a commit of someone's
    own, or a merge that a crashed run never tested. Never push those, and never drop them: stop. Never force-push the trunk.
 
 ## 1. Set up the batch
@@ -65,7 +67,8 @@ Then sync, and ask again, since only now is it known what the remote has:
 changed its mind: drop the item with outcome `skipped` and go on with the rest. Then do steps 2 and 3 for each, in order.
 
 **By hand, with no batch given,** take the oldest:
-`git for-each-ref --sort=committerdate --format='%(refname) %(objectname)' refs/remotes/REMOTE/ready/ refs/app-pipeline/ready/ | head -1`.
+`git for-each-ref --sort=committerdate --format='%(refname) %(objectname)' refs/remotes/REMOTE/ready/ refs/app-pipeline/ready/ | grep -E '/ready/[A-Za-z0-9][A-Za-z0-9._/+-]* [0-9a-f]+$' | head -1`.
+The pattern leaves out names with characters that a command line would act on. Never take one of those, by hand either.
 Nothing printed: outcome `empty`, and stop. Otherwise the first field ends in `/ready/<BRANCH>` (which may hold slashes) and
 the second is `READY_SHA`.
 
@@ -76,9 +79,10 @@ First, for every branch: `PRE_MERGE=$(git rev-parse HEAD)`, the point to go back
 A merge that was reverted stays "merged" as far as git is concerned. Merging the fixed branch again would bring only the new
 commits, and the rest would stay reverted. Look for this pipeline's earlier reverts of it:
 
-`$PIPE reverts "$BRANCH"` prints the ones that still hold, newest first; usually none. For each hash `R`, **in that order**, run
+`$PIPE reverts "$BRANCH" | tr -d '\r'` prints the ones that still hold, newest first; usually none. For each hash `R`, **in that order**, run
 `git revert --no-edit $R` and add the new commit to `REAPPLIED`. If that revert conflicts, `git revert --abort` and treat it as a
-conflict you can't resolve (step 3).
+conflict you can't resolve (step 3). A line that isn't a hash means the script failed: `git reset --keep "$BATCH_BASE"`, outcome `infra`,
+and stop.
 
 ## 3. Merge
 
@@ -156,8 +160,8 @@ Step a is only for a batch of one whose checks failed. Steps b and c are also fo
 
 **a. Revert.** `git revert -m 1 "$MERGE_SHA" --no-edit`. Then, newest first, revert each commit in `REAPPLIED`, so the trunk
 returns to exactly what it was at `PRE_MERGE`: `git diff --stat "$PRE_MERGE" HEAD` must print nothing. Then
-`git push REMOTE TRUNK`. If that fails, for whatever reason, do "When a push of the trunk fails" (step 6). If it says to stop, skip b and
-c: the branch is tried again.
+`$PIPE push -Base "$BATCH_BASE"; echo "exit=$?"`. On exit 1 or 2 nothing reached the remote: do what step 6.1 says for it, and skip b
+and c. The branch is tried again.
 
 **b. Write `INTEGRATION_FAILURE.md` on the feature branch,** never in the worker's own worktree: they may be using it. Use a
 temporary detached one instead. Git allows that for a commit another worktree has checked out.
@@ -214,24 +218,23 @@ later run. Outcome `reverted` and stop, or `rejected (conflict)` and back to ste
 
    ```bash
    git tag -a "v$NAME" -m "v$NAME ($LEVEL): integrates $BRANCHES. Passed: <the checks in PLAN.txt>, <the 'passed:' line of TESTS.txt>."
-   git push --atomic REMOTE TRUNK "v$NAME"
+   $PIPE push -Base "$BATCH_BASE" -Tag "v$NAME"; echo "exit=$?"
    ```
 
-   Otherwise just `git push REMOTE TRUNK`.
+   Otherwise the same command without `-Tag`, and no tag. **Never run `git push` for the trunk yourself:** the script also takes the
+   commits and the tag off again when a push fails, for whatever reason, so the next run can't send them out untested.
 
-   **When a push of the trunk fails,** for any reason (the trunk moved, no network, a hook, a sign-in), never leave the commits on the
-   local trunk, and never force. See whether it arrived all the same: `git fetch REMOTE --no-tags
-   "+refs/heads/TRUNK:refs/remotes/REMOTE/TRUNK"`, then `git merge-base --is-ancestor HEAD REMOTE/TRUNK`.
-   - **It did:** go on as if the push had worked.
-   - **It didn't, or the fetch fails too:** delete the local tag if you made one (`git tag -d "v$NAME"`), `git reset --keep
-     "$BATCH_BASE"`, leave the ready tags, outcome `infra` for each with git's message as the detail, and stop. If the trunk moved, what you
-     tested isn't what would ship: the next run starts from the new one.
+   - **exit 0:** they're on the remote. Go on.
+   - **exit 1:** they aren't, and the trunk and the tag are as they were. If the trunk moved, what you tested isn't what would ship.
+     Leave the ready tags, outcome `infra` for each with the script's line as the detail, and stop: the next run starts from the new one.
+   - **exit 2:** the same, but the trunk still has the commits, because undoing them wasn't safe. Say so in your report, with the line.
+   - Never force, and never try the push again.
 
    Once pushed, dequeue each branch in `MERGED` (step 5c). For a release, then
    `$PIPE tests -Passed -LogDir "$LOGS/suite"`: it records a super-suite that passed, and does nothing for anything less.
 2. **Remove each merged worktree and branch:** `$PIPE remove-worktree "$BRANCH"`. It leaves both alone while a live Claude
    session is open there, since removing a session's folder from under it breaks that session. It also leaves a worktree with a file
-   git ignores that nobody can make again, such as a `.env`, and it never forces. Put the line
+   git ignores that nobody can make again, such as a `.env` the worker changed, and it never forces. Put the line
    it prints in that branch's detail. Never remove a worktree any other way.
    - **Not a release? Stop here.** Outcome `merged (no release)`, with the checks (or "docs only") first in the detail.
 3. **Keep the files:** `$PIPE artifacts "$NAME"` copies what the checks built. Never build them again: a second build isn't
