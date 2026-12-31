@@ -1383,10 +1383,12 @@ Every one of these happened while building the reference implementation.
   can be tested one after the other.
 - **More hardware comes last.** First measure who uses the CPU: leftover devices and equal priorities
   look like too few cores. If people also use the machine, a separate build machine beats more cores.
-- Run the watcher at low priority; the build tooling, the test device and Claude inherit it.
+- Run the watcher at low priority; Claude, the build tooling and the test device inherit it. **That puts builds
+  level with the device, so start a build that runs beside one a class lower** (`Idle` on Windows).
 - Keep the CI test device headless and on its own port. Shut it down after each run. The platform skill's emulator scripts do this; pass
   `-OwnerPid` from a script outside Claude Code.
-- **Set the builds' low priority once for the whole machine,** not per project. A build alone is as fast. **Why:** the
+- **Set the builds' low priority once for the whole machine,** not per project. **It is only a floor:** on Windows it
+  is the devices' own class, so the two tie, and a build beside a device needs the lower one. A build alone is as fast. **Why:** the
   project doing the building is often another one, and a test device kept to a few cores can't move away from it. The
   platform skill has the setting.
 - Delay login tasks a minute, so the desktop and streaming settle first.
