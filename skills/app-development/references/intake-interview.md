@@ -68,7 +68,7 @@ until there is a repository, then `docs/INTERVIEW.md`. The person doesn't need t
 | Q1 | Asked | A plant-care log. Not a shop, not a social network | card, 3 May |
 | Q9 | Inferred | Never says a plant was watered when it wasn't | from the request; confirmed: card, 3 May |
 | Q10 | Open | | card sent, no answer yet |
-| Triggers | Listed | sync, any UI | |
+| Triggers | Listed | sync; any UI | |
 | F sync: who wins a conflict | Asked | The newest entry | card, 3 May |
 | F any UI: empty first screen | Skipped | | settled in the design phase |
 | C1 | Asked | No account, no adverts | card, 3 May |
@@ -76,7 +76,7 @@ until there is a repository, then `docs/INTERVIEW.md`. The person doesn't need t
 ```
 
 **The rows:** `Q0` to `Q10`, `C1` and `C2` (the two closing questions), `Triggers` (every row of the
-follow-up tables that fired, here and in the platform skill, or `none`), at least one `F <trigger>: ...`
+follow-up tables that fired, here and in the platform skill, with `;` between them, or `none`), at least one `F <trigger>: ...`
 row for each, and `Playback`.
 
 | State | Means | The row must hold |
@@ -93,7 +93,8 @@ the playback, where one tap accepts them all.
 
 **Four rows belong to the person: Q1, Q9, C1 and C2.** You may draft an answer, but it counts only after
 they have said yes to that answer: put the draft on its own question as the recommended option, then add
-`confirmed:` and where. If they decline to answer, write `declined:` and their words. A draft inside a
+`confirmed:` and where, at the start of the basis or after a `;`. If they decline to answer, write
+`declined:` and their words the same way. A draft inside a
 long spec that they approve as a whole is not a yes to it.
 
 **The gate.** Before writing the spec, run:
@@ -103,7 +104,7 @@ bash ${CLAUDE_SKILL_DIR}/scripts/interview-check.sh <record>
 ```
 
 It fails, naming each row, when one is missing, open or has no basis, when a judgement row has no yes, when
-a trigger has no follow-up, or when the playback isn't confirmed. Fix the row by settling the question,
+a trigger has no follow-up, or when the playback is neither confirmed nor declined. Fix the row by settling the question,
 never by editing the state to get past the check. Without a shell, go through the rows by hand and say in
 the playback which are inferred and which are skipped.
 
@@ -128,8 +129,9 @@ latest message are the ones that get lost.
   to the owner, and only the owner sends interview questions.
 - **"That's enough questions, write the spec"** ends the questions, not the playback. Decide what's left
   yourself, then send one last batch: the draft "never do" list, what's already decided, and the playback,
-  each a single tap. It isn't a yes to drafts they haven't seen. If they still say no, record `declined:`
-  and list those rows under *"Needs a decision, not a guess"* in the spec.
+  each a single tap. It isn't a yes to drafts they haven't seen. If they still say no, mark each
+  such row Skipped, `Playback` too, with `declined:` and their words, and list them under *"Needs a decision,
+  not a guess"* in the spec.
 - **Research and sketches can go on while rows are open.** Asking for approval of the spec can't.
 - **A requirement that arrives after the playback** reopens the rows it changes. Play back those rows only.
   After the spec is approved it is also a change to the spec, with its own line in `docs/DECISIONS.md`.

@@ -36,6 +36,8 @@ awk -v missing="$missing" '
 function trim(s) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", s); return s }
 # A placeholder is not an answer.
 function blank(s) { return s ~ /^[-.?_ ]*$/ || tolower(s) ~ /^(tbd|todo|n\/a|none yet|unknown)$/ }
+# "confirmed: card" at the start or after a semicolon. Not inside other words: "not confirmed: ..." is a no.
+function says(basis, word) { return tolower(basis) ~ ("(^|;)[ \t]*" word ":[ \t]*[^ \t]") }
 function fail(where, why) { printf "FAIL  %s: %s\n", where, why; bad++ }
 
 BEGIN {
@@ -53,16 +55,20 @@ BEGIN {
   if (!isrow) next
   at = row " (line " NR ")"
   if (NF != 6) { fail(at, "needs exactly four columns: Row, State, Answer, Basis"); seen[key] = 1; next }
-  state = tolower(trim($3)); answer = trim($4); basis = trim($5)
+  state = tolower($3); gsub(/\*|`/, "", state); state = trim(state)
+  answer = trim($4); basis = trim($5)
   if (key in seen) { fail(at, "appears twice"); next }
   seen[key] = 1
 
   if (key == "playback") {
-    if (state != "confirmed") fail(at, "the answers have not been played back and confirmed")
+    if (state == "skipped") {
+      if (!says(basis, "declined")) fail(at, "only the person can skip this: play the answers back, or add \"declined:\" and their words")
+    } else if (state != "confirmed") fail(at, "the answers have not been played back and confirmed")
     else if (blank(basis))    fail(at, "say where they confirmed it")
     next
   }
   if (key == "triggers") {
+    if (state != "listed") fail(at, state == "open" ? "still open" : "state must be Listed or Open, not \"" trim($3) "\"")
     if (blank(answer)) fail(at, "list the follow-up rows that fired, or write none")
     triggers = tolower(answer); next
   }
@@ -75,11 +81,11 @@ BEGIN {
   } else if (state == "inferred") {
     if (blank(answer)) fail(at, "inferred, but no answer is recorded")
     if (blank(basis))  fail(at, "say what it was inferred from")
-    if ((key in theirs) && tolower(basis) !~ /confirmed: *[^ ]/)
-      fail(at, "only the person can settle this: ask, then add \"confirmed:\" and where")
+    if ((key in theirs) && !says(basis, "confirmed"))
+      fail(at, "only the person can settle this: ask, then add \"; confirmed:\" and where")
   } else if (state == "skipped") {
     if (blank(basis)) fail(at, "skipped without a reason")
-    if ((key in theirs) && tolower(basis) !~ /declined: *[^ ]/)
+    if ((key in theirs) && !says(basis, "declined"))
       fail(at, "only the person can skip this: ask, or add \"declined:\" and their words")
     if (key ~ /^d / && !blank(basis)) excused[substr(key, 3)] = 1
   } else fail(at, "state must be Asked, Inferred, Skipped or Open, not \"" trim($3) "\"")
@@ -89,7 +95,7 @@ END {
   for (i = 1; i <= n; i++)
     if (!(tolower(need[i]) in seen)) fail(need[i], "no row. Asked, inferred or skipped?")
   if (triggers != "" && triggers != "none") {
-    t = split(triggers, fired, ",")
+    t = split(triggers, fired, ";")   # not a comma: "It locks, or hides content" is one row
     for (i = 1; i <= t; i++) {
       name = trim(fired[i]); if (name == "") continue
       hit = 0

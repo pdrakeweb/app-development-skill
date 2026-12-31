@@ -27,7 +27,7 @@ Notes outside the table are ignored.
 | Q8 | Inferred | Notifications, enhancing | from Q1 |
 | Q9 | Inferred | Never claims a watering that did not happen | the request; confirmed: card, 3 May |
 | Q10 | Asked | Only me | card |
-| Triggers | Listed | sync, any UI | |
+| Triggers | Listed | sync; any UI | |
 | F sync: who wins | Asked | Newest | card |
 | F any UI: empty screen | Skipped | | settled in the design phase |
 | C1 | Asked | No adverts | card |
@@ -62,6 +62,16 @@ swap C1 '| C1 | Inferred | No adverts | my draft; confirmed: |' | expect "an emp
 swap C2 '| C2 | Skipped | | nothing came up |' | expect "C2 skipped by the agent" 1 "only the person can skip this"
 good | grep -v '^| F sync' | expect "a trigger with no follow-up" 1 '"sync" fired'
 swap Triggers '| Triggers | Listed | | |' | expect "triggers left empty" 1 "list the follow-up rows"
+swap Triggers '| Triggers | Open | sync; any UI | |' | expect "triggers still open" 1 "Triggers (line 17): still open"
+swap Triggers '| Triggers | Listed | sync; any UI; It locks, or hides content | |' | sed 's/^| C1 .*/| F It locks, or hides content: screenshots | Asked | Allowed | card |\n&/' |
+  expect "a follow-up row with a comma in its name" 0 "settled"
+swap Triggers '| Triggers | Listed | sync, any UI | |' | expect "triggers with a comma between them" 1 '"sync, any ui" fired'
+swap Playback '| Playback | Skipped | | declined: "just build it" |' | expect "a playback they declined" 0 "settled"
+swap Playback '| Playback | Skipped | | they were busy |' | expect "a playback the agent skipped" 1 "only the person can skip this"
+swap Q9 '| Q9 | Inferred | Never lies | not confirmed: card sent |' | expect "not confirmed is not confirmed" 1 "only the person can settle this"
+swap C2 '| C2 | Skipped | | they never declined: no answer |' | expect "nor is not declined" 1 "only the person can skip this"
+swap Q9 '| Q9 | Inferred | Never lies | confirmed: card |' | expect "confirmed at the start" 0 "settled"
+swap Q2 '| Q2 | **Asked** | Native | card |' | expect "a state in bold" 0 "settled"
 swap Q2 '| Q2 | Done | Native | card |' | expect "an unknown state" 1 "state must be"
 swap Q2 '| Q2 | Asked | Native | or web | card |' | expect "a stray column" 1 "exactly four columns"
 { good; echo '| Q2 | Asked | Kiosk | card |'; } | expect "a row twice" 1 "appears twice"
