@@ -293,6 +293,7 @@ try {
     'x' | Set-Content "$wt/secret.txt"; Check 'reap: an ignored file nobody can make again' ((Reap) -match "aren't known to be regenerable"); Remove-Item "$wt/secret.txt"
     # The same after a merge, where the branch is in the trunk and nobody is asked.
     function Remove2 { "$(& pwsh -NoProfile -File "$S/remove-worktree.ps1" old)" }
+    New-Item -ItemType Directory -Force "$wt/.pipeline/logs" | Out-Null; 'x' | Set-Content "$wt/.pipeline/logs/try.log"; Check "the pipeline's own logs in it don't count" "$(Get-OddIgnored (Get-Pipeline) $wt)" ''
     'x' | Set-Content "$wt/secret.txt"; Check 'a merged worktree with an ignored file is kept' "$((Remove2) -match 'only copy \(secret\.txt\)') $(Test-Path "$wt/secret.txt")" 'True True'; Remove-Item "$wt/secret.txt"
     New-Item -ItemType Directory "$wt/build" | Out-Null; 'x' | Set-Content "$wt/build/o"; Check 'reap: a dry run says so and removes nothing' ((Reap) -match 'would reap' -and (Test-Path $wt))
     $null = Reap -Remove; Check 'reap: removed, with its branch' "$(Test-Path $wt)$(G branch --list old)" 'False'

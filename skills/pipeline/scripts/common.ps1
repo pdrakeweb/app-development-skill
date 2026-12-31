@@ -190,11 +190,11 @@ function Get-GitPaths([string[]]$Arguments) {
     $out | Where-Object { $_ }
 }
 # What a worktree holds that git ignores and nobody can make again: a .env, for one. Removing the worktree would delete it
-# without a word. What can: common build output, the files the project copies into each worktree (worktrees.copy) and what it
+# without a word. What can: the pipeline's own logs, common build output, the files the project copies into each worktree (worktrees.copy) and what it
 # lists itself (worktrees.ignored).
 function Get-OddIgnored($Pipe, [string]$Worktree) {
     $fine = @(
-        '^\.gradle/$', '^\.kotlin/$', '^(.+/)?(build|dist|target|bin|obj|node_modules|coverage)/$', '^(.+/)?(__pycache__|\.pytest_cache|\.venv)/$', '^(.+/)?.+\.pyc$'
+        '^\.pipeline/$', '^\.gradle/$', '^\.kotlin/$', '^(.+/)?(build|dist|target|bin|obj|node_modules|coverage)/$', '^(.+/)?(__pycache__|\.pytest_cache|\.venv)/$', '^(.+/)?.+\.pyc$'
     ) + @($Pipe.Settings.worktrees.copy | Where-Object { $_ } | ForEach-Object { '^' + [regex]::Escape($_) + '$' }) + @($Pipe.Settings.worktrees.ignored | Where-Object { $_ })
     Get-GitPaths @('-C', $Worktree, 'status', '--porcelain', '--ignored') | Where-Object { $_ -like '!! *' } | ForEach-Object { $_.Substring(3).Trim('"') } |
         Where-Object { $e = $_; -not ($fine | Where-Object { $e -match $_ }) }
